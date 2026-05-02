@@ -1,0 +1,12 @@
+# OSINT Pipeline Configuration
+# Copy this file to config.yaml and fill in your API keys.
+# config.yaml is git-ignored — never commit real keys.
+
+api_keys:
+  shodan: "YOUR_SHODAN_API_KEY"
+  hibp: "YOUR_HIBP_API_KEY"
+
+report:
+  analyst: "Your Name"
+  company: "Your Company"
+  logo_path: "reporting/templates/assets/logo.png"

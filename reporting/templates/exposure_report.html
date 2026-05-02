@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>External Exposure Assessment — {{ meta.client_domain }}</title>
+    <style>
+        body {
+            font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+            font-size: 12pt;
+            line-height: 1.6;
+            color: #1a1a2e;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+        h2 { font-size: 1.25rem; color: #4a4a6a; margin-top: 0; }
+        h3 {
+            font-size: 1.1rem;
+            border-bottom: 2px solid #e5e7eb;
+            padding-bottom: 0.25rem;
+            margin-top: 2rem;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 1rem 0;
+        }
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        th { background: #f9fafb; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+{% block metadata %}
+<h1>External Exposure Assessment</h1>
+<h2>{{ meta.client_domain }}</h2>
+<p>
+    Scan date: {{ meta.scan_date }} &middot;
+    Analyst: {{ meta.analyst }}<br>
+    Authorized by: {{ meta.authorized_by }} &middot;
+    Retention: {{ meta.retention_days }} days
+</p>
+{% endblock %}
+
+{% block summary %}
+<h3>Executive Summary</h3>
+<table>
+    <tr>
+        <th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Info</th><th>Total</th>
+    </tr>
+    <tr>
+        <td>{{ summary.critical }}</td>
+        <td>{{ summary.high }}</td>
+        <td>{{ summary.medium }}</td>
+        <td>{{ summary.low }}</td>
+        <td>{{ summary.info }}</td>
+        <td><strong>{{ summary.total_findings }}</strong></td>
+    </tr>
+</table>
+<p>
+    Subdomains found: {{ summary.subdomains_found }} &middot;
+    Emails found: {{ summary.emails_found }} &middot;
+    Credentials leaked: {{ summary.leaked_credentials }} &middot;
+    Open ports: {{ summary.open_ports }}
+</p>
+{% endblock %}
+
+{% block findings %}
+<h3>Findings</h3>
+{% for f in findings %}
+<div style="margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-left: 4px solid #6b7280;">
+    <strong>[{{ f.severity }}] {{ f.title }}</strong><br>
+    <small>ID: {{ f.id }} &middot; Source: {{ f.sources | join(", ") }}</small><br>
+    Asset: {{ f.affected_asset }}<br>
+    Evidence: {{ f.evidence }}<br>
+    {% if f.nis2_relevance %}NIS2: {{ f.nis2_relevance }}<br>{% endif %}
+    Recommendation: {{ f.recommendation }}
+</div>
+{% endfor %}
+{% endblock %}
+
+</body>
+</html>
