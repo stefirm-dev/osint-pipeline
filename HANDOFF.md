@@ -93,7 +93,7 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 | Phase 2d | theharvester |
 | Phase 2e | shodan |
 | Phase 2f | hibp |
-| Phase 2g | tech_fingerprint |
+| Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network happy-path deferred (httpx binary not installed). |
 | Phase 3 | aggregator + scorer (only AFTER all 7 modules are real) |
 | Phase 4 | reporter (Jinja2 + WeasyPrint) |
 | Phase 5 | integration in main.py |
@@ -242,6 +242,21 @@ Plus real-network sanity:
   Expect 1 result with `breached=True` and a non-empty alphabetized
   breaches list (`test@example.com` is HIBP's documented test
   account).
+- **Phase 2g / tech_fingerprint** (commit 59d62ce): real-network
+  happy-path call deferred — httpx (ProjectDiscovery) binary not
+  installed at commit time (`brew install httpx` needed).  Error
+  path (FileNotFoundError → WARNING + `[]`) verified live.
+  JSON key mapping (`host`, `status_code`, `title`, `tech`,
+  `webserver→server`) based on httpx source inspection — verify
+  against live output once binary installed:
+  ```bash
+  .venv/bin/python -c "from modules.tech_fingerprint import run_tech_fingerprint; \
+    r = run_tech_fingerprint('hackerone.com', []); \
+    print(f'{len(r)} results'); print(r[:2])"
+  ```
+  Expect non-empty results with all 5 keys populated.  If key
+  names have diverged from source inspection, update the module's
+  JSON field mapping.
 
 ## Open environmental issues
 
