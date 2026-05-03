@@ -1,0 +1,282 @@
+# 📋 HANDOFF v2 — OSINT Pipeline / Hermes Agent
+
+Save this as `~/projects/osint-pipeline/HANDOFF.md` (overwrite the previous version). Use this to resume in a new chat.
+
+## Quick resume instructions for new chat
+
+Open new chat with:
+
+> "Continuing the OSINT pipeline project with Hermes Agent + DeepSeek V4 Pro. Read this handoff and confirm understanding before we proceed. Don't suggest actions until I describe where we are right now."
+
+Then paste this whole document.
+
+## Project: DiogeNIS2 OSINT Pipeline
+
+Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT modules → merge results → generate branded PDF report. For Romanian cybersecurity consultancy doing NIS2 external exposure assessments.
+
+- Repo: `~/projects/osint-pipeline` on macOS (MacBook)
+- Branch: `hermes-build` (not pushed to remote)
+- Latest tag: `phase-1-complete` at commit `c433750`
+- Design doc: `DESIGN.md` in repo root (904 lines, but build order has been UPDATED — see below)
+- Owner: Stefan (stefirm-dev)
+
+## Stack
+
+| Component | Choice |
+|---|---|
+| Agent | Hermes Agent (Nous Research) |
+| Model | deepseek-v4-pro via DeepSeek API |
+| Sandbox | Local backend (Docker mount not configured; acceptable risk for current phases) |
+| Python | 3.11 (`/Users/stef.irm/.local/bin/python3.11`) |
+| venv | `.venv/` in repo |
+| Build | hatchling (PEP 621 in pyproject.toml) |
+| CLI | Click (entry point: `osint-recon scan`) |
+| Models | Pydantic v2 |
+| Lint | ruff (selects: E, F, I, B, UP, N, line-length 100) |
+| Type check | mypy strict for `core/`, lenient elsewhere |
+| Tests | pytest + pytest-mock + responses |
+| CI | GitHub Actions on push/PR to main |
+| Reporting | Jinja2 → WeasyPrint (PDF) |
+| Auth gate | `--authorized-by` required on every scan |
+
+## Decisions LOCKED (do not relitigate)
+
+- Python pipeline only. n8n section in DESIGN.md is OUT OF SCOPE.
+- Pydantic v2 models, not dataclasses.
+- `Finding.sources: list[str]` — multiple sources can corroborate; preserve all (NOT singular `source: str` from original DESIGN.md).
+- Modules are pure — receive `api_key` as parameter; never read config/env. `main.py` injects keys.
+- Module failures don't halt pipeline — return empty result, log WARNING, record in `ScanReport.module_status`.
+- HIBP is sequential after theHarvester. Signature: `check_hibp_emails(emails: list[str], api_key: str) -> list[dict]`.
+- Tech fingerprint uses httpx CLI (ProjectDiscovery), not Wappalyzer.
+- English-only strings. Romanian localization deferred.
+- All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
+- `--authorized-by` required on every scan; embedded in report metadata as legal paper trail.
+- All modules follow `docs/MODULE_PATTERN.md`. Deviations require explicit justification in the prompt.
+
+## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
+
+⚠️ Critical: DESIGN.md's original Week 1 says "build 3 modules + aggregator together." That was superseded. Use this:
+
+| Phase | Scope |
+|---|---|
+| Phase 2a | crt.sh only (NEXT) |
+| Phase 2b | dns_recon |
+| Phase 2c | subfinder |
+| Phase 2d | theharvester |
+| Phase 2e | shodan |
+| Phase 2f | hibp |
+| Phase 2g | tech_fingerprint |
+| Phase 3 | aggregator + scorer (only AFTER all 7 modules are real) |
+| Phase 4 | reporter (Jinja2 + WeasyPrint) |
+| Phase 5 | integration in main.py |
+| Phase 6 | sample report on dummy domain |
+
+One module per phase. Aggregator/scorer deferred until all modules produce real output shapes.
+
+The agent confirmed this updated order at end of last session. If a future session drifts back to DESIGN.md's original plan, correct it.
+
+## Module signatures (locked)
+
+```python
+# modules/
+run_subfinder(domain: str) -> list[str]
+run_theharvester(domain: str) -> dict[str, list[str]]  # {"emails": [], "hosts": [], "ips": []}
+run_shodan(domain: str, api_key: str) -> list[dict]
+check_hibp_emails(emails: list[str], api_key: str) -> list[dict]
+run_dns_recon(domain: str) -> dict
+check_dmarc(domain: str) -> bool
+run_crtsh(domain: str, timeout: int = 30) -> list[str]
+run_tech_fingerprint(domain: str, subdomains: list[str]) -> list[dict]
+
+# core/
+aggregate(module_outputs: dict[str, Any], domain: str, meta: ScanMetadata) -> ScanReport
+score(report: ScanReport) -> ScanReport
+
+# reporting/
+generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> None
+
+
+## Phase status
+
+| Phase | Status |
+|---|---|
+| Phase 0: Comprehension | ✅ Done. Agent surfaced 9 valid clarifying questions. |
+| Phase 1: Skeleton | ✅ Done. Tag `phase-1-complete`, commit `c433750`. 31 files, 1,767 lines (incl. DESIGN.md). All 6 verifications green. |
+| Phase 2a: crt.sh | ✅ Done. Commit `705acdb`. 11 tests green, ruff/mypy clean. Real-network happy-path sanity deferred (crt.sh 502 outage at commit time). |
+| Phase 2b: dns_recon | 🟡 NEXT |
+| Phase 2c–2g: remaining modules | ⏳ |
+| Phase 3: aggregator + scorer | ⏳ AFTER all 7 modules done |
+| Phase 4: reporter | ⏳ |
+| Phase 5: integration | ⏳ |
+| Phase 6: demo report | ⏳ |
+
+## Phase 2a workflow (current)
+
+The Phase 2a prompt was pasted asking for crt.sh implementation with:
+- 10 specific test cases mocked via `responses` library
+- Fixture file at `tests/fixtures/crtsh_sample.json`
+- Real-network sanity check as the only allowed real I/O
+- Plan-first → implement → verify → diff review → commit (4 checkpoints)
+
+Verification commands (must all pass before commit):
+
+```bash
+.venv/bin/python -m py_compile $(find . -name "*.py" -not -path "./.git/*" -not -path "./.venv/*")
+.venv/bin/ruff check .
+.venv/bin/mypy core/
+.venv/bin/pytest -v
+.venv/bin/osint-recon scan --domain example.com --authorized-by "verification test"
+
+
+Plus real-network sanity:
+
+```bash
+.venv/bin/python -c "from modules.crtsh import run_crtsh; print(run_crtsh('example.com')[:10])"
+
+
+## After Phase 2a commits
+
+1. Have agent write `docs/MODULE_PATTERN.md` documenting the conventions used (logging style, error handling, test structure, fixture format). Subsequent module prompts then say: "Implement X following docs/MODULE_PATTERN.md."
+2. Save updated build order to `docs/BUILD_ORDER.md` so future sessions don't drift back to DESIGN.md's original plan. (See "Insight" below.)
+3. Move to Phase 2b (dns_recon) using the same prompt template, just swapping function/test details.
+
+## Tech debt (non-blocking, address after Phase 2)
+
+- `core/models.py` docstring claims "immutable by default" but models aren't `frozen=True`. Either add `model_config = ConfigDict(frozen=True)` or fix docstring.
+- `ScanReport.summary` uses `default_factory=lambda: ScanSummary()` — replace with `default_factory=ScanSummary` and verify mypy still passes.
+- `[tool.mypy.overrides] module = "core.*"` doesn't match bare `core/__init__.py`. Not blocking.
+- Hatch build uses `only-include = ["main.py"]` alongside packages — works but worth verifying portability.
+- `modules/crtsh.py` uses hardcoded `%25` in f-string for crt.sh
+  wildcard. Idiomatic fix is `params={'q': f'%.{domain}', ...}` (let
+  requests handle URL encoding). Non-blocking; consider at end of Phase 2.
+
+## Deferred sanity rechecks
+
+- **Phase 2a / crt.sh** (commit 705acdb): real-network happy-path call
+  deferred — crt.sh returned 502 site-wide at commit time. Re-run:
+  ```bash
+  .venv/bin/python -c "from modules.crtsh import run_crtsh; print(run_crtsh('example.com')[:10])"
+  ```
+  once crt.sh is reachable. Expect a non-empty list of names ending in
+  `.example.com`. If it returns `[]` when crt.sh is clearly up, the
+  `%25` URL encoding fix is wrong — refactor to
+  `params={'q': f'%.{domain}', 'output': 'json'}`.
+
+## Open environmental issues
+
+- Hermes Docker sandbox not configured. Currently `terminal.backend: local`. For Phase 2 work (writing code, light shell), local is fine. Reconsider before unsupervised runs.
+- tirith security scanner enabled but binary not installed — falls back to regex. Acceptable for now.
+- CI targets `main` but working on `hermes-build`. CI fires only on merge.
+
+## Insight: Hermes session memory behavior
+
+When resuming via `hermes --continue`:
+
+- ✅ Implementation decisions survived (Pydantic v2, `sources: list[str]`, `authorized_by`) — because they exist as code.
+- ❌ Process decisions DID NOT survive (one-at-a-time, defer aggregator) — because they only existed in chat.
+
+Lesson: write process/sequencing decisions to files in the repo (e.g., `docs/BUILD_ORDER.md`). The agent rediscovers them via filesystem reads on resume.
+
+## Hermes operational notes
+
+- `/busy queue` = queue messages for next turn (preferred for non-urgent input)
+- `/busy steer` = mid-run injection (use sparingly)
+- `Ctrl+C` / `/stop` = interrupt cleanly
+- `hermes config show` = view config
+- `hermes config edit` = edit `~/.hermes/config.yaml`
+- `hermes --continue` = resume last session
+- `hermes sessions` = list all sessions
+- Skills: `~/.hermes/skills/` — review periodically (memory-poisoning hygiene)
+- Costs: ~$0.07–0.70 per phase observed (DeepSeek V4 Pro at 75% discount until 2026-05-31)
+- Context budget: ~78K/1M used after Phase 1; expect 30-50K growth per phase. Plan fresh session at ~500K.
+
+## Hermes behavioral patterns observed
+
+- Eager to batch — must explicitly say "ONE AT A TIME" in prompts.
+- Self-corrects effectively through 4+ issues in Phase 1 (packaging, spec deviation, ruff, mypy strict).
+- Drifts back to original specs on resume — the build-order regression in this session is a known failure mode. Pre-empt with a quick context check before each session.
+- Follows checkpoints when explicit — "show plan, wait for approval, then implement, then verify, then commit" worked perfectly.
+
+## Phase 2a prompt (for reference — already pasted)
+
+
+Starting Phase 2. We'll implement modules ONE AT A TIME, not in batch. Aggregator and scorer come AFTER all modules are real — don't touch them yet.
+
+First module: modules/crtsh.py — Certificate Transparency lookup.
+
+**Functional requirements:**
+- Function: run_crtsh(domain: str, timeout: int = 30) -> list[str]  (signature already in the stub)
+- Query https://crt.sh/?q=%.{domain}&output=json
+- Parse the response JSON; for each entry, extract the name_value field and split on newlines (crt.sh sometimes returns multiple names per cert)
+- Normalize: strip whitespace, lowercase, remove duplicates, strip wildcard prefixes ("*.foo.com" → "foo.com"), filter to keep only names ending in ".{domain}" or equal to "{domain}"
+- Return a sorted list of unique subdomains
+
+**Error handling — must handle gracefully (return empty list, log a WARNING):**
+- HTTP non-200 status
+- requests.Timeout
+- requests.ConnectionError
+- JSON parse error
+- Empty response
+
+**Logging:**
+- Use logging.getLogger(__name__)
+- INFO on entry: "Querying crt.sh for {domain}"
+- INFO on exit: "Found {n} unique subdomains for {domain}"
+- WARNING on errors with the exception type + message
+
+**Tests in tests/modules/test_crtsh.py:**
+Use the `responses` library (already in dev deps) to mock HTTP. Cover:
+1. Happy path — returns expected subdomains given realistic crt.sh JSON fixture
+2. Deduplication — same name appears in multiple entries, only one in output
+3. Wildcard normalization — "*.foo.example.com" becomes "foo.example.com"
+4. Out-of-scope filtering — entries for unrelated domains are excluded
+5. Multi-line name_value — single entry with newline-separated names is split correctly
+6. HTTP 500 → returns []
+7. HTTP timeout (use responses' body=requests.Timeout()) → returns []
+8. ConnectionError → returns []
+9. Malformed JSON → returns []
+10. Empty list response → returns []
+
+**Test fixture:**
+Create tests/fixtures/crtsh_sample.json with at least 6 realistic entries:
+- 2 normal subdomains
+- 1 wildcard entry
+- 1 entry with multiple newline-separated names
+- 1 duplicate of an earlier entry
+- 1 unrelated domain that should be filtered out
+
+**Constraints:**
+- NO real network calls. Every test mocks the HTTP layer via the `responses` library.
+- Type hints on every function and test
+- Docstrings on every test explaining what it verifies
+
+**Workflow:**
+1. Show me your implementation plan first: which files you'll create/modify, the structure of the fixture JSON, and the key parsing logic in pseudocode. WAIT for my approval.
+2. After approval: implement, run pytest tests/modules/test_crtsh.py -v, then ruff check + mypy core/, paste full output.
+3. Sanity check: in a separate command, run a real-network call: python -c "from modules.crtsh import run_crtsh; print(run_crtsh('example.com')[:10])". This is the only place a real network call is allowed — it confirms the module works end-to-end.
+4. Show final diff. WAIT for approval before commit.
+
+Do not proceed to other modules. Just crt.sh.
+
+
+## How to resume in a new chat
+
+1. Open new chat with: "Continuing OSINT pipeline project. Read HANDOFF.md and confirm understanding. Don't suggest actions until I describe current state."
+2. Paste this document.
+3. Tell the assistant the current state of the Hermes session (e.g., "Hermes is mid-Phase-2a, just finished implementing crt.sh, awaiting my approval to commit").
+4. Ask: "What's the next thing I should do?"
+5. Proceed.
+
+## Sanity-check questions for new chat (verify it understood handoff)
+
+1. What phase are we on, and what's the next module after crt.sh?
+2. Why is `Finding.sources` a list, not a string?
+3. When does aggregator get implemented?
+4. What CLI flag is required as authorization attestation?
+5. Where do module conventions live?
+
+Correct answers: 2a (or current phase) / dns_recon / list because multiple sources strengthen evidence / `--authorized-by` / `docs/MODULE_PATTERN.md`.
+
+---
+
+End of HANDOFF v2. Last updated: end of Phase 1 / start of Phase 2a session.
