@@ -1,0 +1,59 @@
+{
+    "matches": [
+        {
+            "ip_str": "192.0.2.10",
+            "port": 443,
+            "transport": "tcp",
+            "product": "nginx",
+            "version": "1.18.0",
+            "hostnames": ["www.example.com", "example.com"],
+            "timestamp": "2026-04-15T10:30:00.000000",
+            "vulns": {
+                "CVE-2021-1234": {"cvss": 7.5},
+                "CVE-2022-5678": {"cvss": 5.0}
+            },
+            "org": "Example Corp",
+            "isp": "Example ISP",
+            "os": null,
+            "data": "HTTP/1.1 200 OK..."
+        },
+        {
+            "ip_str": "192.0.2.10",
+            "port": 443,
+            "transport": "tcp",
+            "timestamp": "2026-04-10T08:00:00.000000",
+            "hostnames": [],
+            "org": "Example Corp"
+        },
+        {
+            "ip_str": "192.0.2.10",
+            "port": 53,
+            "transport": "udp",
+            "hostnames": ["ns1.example.com"],
+            "timestamp": "2026-04-14T12:00:00.000000",
+            "org": "Example Corp"
+        },
+        {
+            "ip_str": "192.0.2.20",
+            "port": 22,
+            "transport": "tcp",
+            "product": "OpenSSH",
+            "version": "8.4",
+            "hostnames": ["git.example.com"],
+            "timestamp": "2026-04-16T09:00:00.000000",
+            "org": "Example Corp",
+            "vulns": {}
+        },
+        {
+            "ip_str": "192.0.2.30",
+            "port": 80,
+            "transport": "tcp",
+            "product": "Apache httpd",
+            "version": "2.4.41",
+            "hostnames": ["example.com"],
+            "timestamp": "2026-04-17T14:00:00.000000",
+            "org": "Example Corp"
+        }
+    ],
+    "total": 5
+}
