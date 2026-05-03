@@ -57,6 +57,11 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
   superset — `bool(check_dmarc(...))` still functions as a presence check.
   Scorer needs the policy value to distinguish enforcing policies
   (`p=reject`, `p=quarantine`) from monitor-only (`p=none`).
+- `run_subfinder` returns `list[dict[str, str]]`, not `list[str]`.
+  Each record is `{"host": "<subdomain>", "source": "<upstream>"}`.
+  Preserves source attribution for cross-module corroboration in the
+  aggregator.  Deviation from DESIGN.md; `[r["host"] for r in result]`
+  recovers the original `list[str]` behavior.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -171,6 +176,18 @@ Plus real-network sanity:
   `.example.com`. If it returns `[]` when crt.sh is clearly up, the
   `%25` URL encoding fix is wrong — refactor to
   `params={'q': f'%.{domain}', 'output': 'json'}`.
+- **Phase 2c / subfinder** (commit 64cf798): real-network happy-path
+  call deferred — subfinder not installed on PATH at commit time
+  (`brew install subfinder` needed).  Error path (FileNotFoundError
+  → WARNING + `[]`, 0.00s elapsed) verified live.  Re-run after
+  installation:
+  ```bash
+  .venv/bin/python -c "from modules.subfinder import run_subfinder; \
+    r = run_subfinder('hackerone.com'); \
+    print(f'{len(r)} records, {len(set(x[\"host\"] for x in r))} unique hosts')"
+  ```
+  Expect non-empty results with multiple sources (crtsh, virustotal,
+  alienvault, etc.).
 
 ## Open environmental issues
 
