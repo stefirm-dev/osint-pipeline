@@ -62,6 +62,10 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
   Preserves source attribution for cross-module corroboration in the
   aggregator.  Deviation from DESIGN.md; `[r["host"] for r in result]`
   recovers the original `list[str]` behavior.
+- `modules/shodan_recon.py` (not `modules/shodan.py`) to avoid
+  shadowing the `shodan` Python SDK on import.  Function signature
+  `run_shodan(domain, api_key)` unchanged.  Future modules should
+  preempt similar SDK-name collisions by suffixing `_recon`.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -201,6 +205,19 @@ Plus real-network sanity:
   ```
   Expect non-empty results across at least one of the three
   categories.
+- **Phase 2e / shodan** (commit 36430c8): real-network happy-path
+  call deferred — `SHODAN_API_KEY` not set in environment at commit
+  time.  Empty-API-key path verified live (0.00s, WARNING "API key
+  empty", 0 banners — guard fires before SDK instantiation).
+  Re-run after setting the env var:
+  ```bash
+  SHODAN_API_KEY=<key> .venv/bin/python -c "from modules.shodan_recon import run_shodan; \
+    r = run_shodan('scanme.nmap.org', '$SHODAN_API_KEY'); \
+    print(f'{len(r)} banners'); print('first:', r[:1])"
+  ```
+  Expect non-empty list with 8-key normalized banner dicts.  If
+  `APIError` fires (invalid key, rate limit), that counts as error-
+  path verification.
 
 ## Open environmental issues
 
