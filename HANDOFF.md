@@ -46,7 +46,7 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - `Finding.sources: list[str]` — multiple sources can corroborate; preserve all (NOT singular `source: str` from original DESIGN.md).
 - Modules are pure — receive `api_key` as parameter; never read config/env. `main.py` injects keys.
 - Module failures don't halt pipeline — return empty result, log WARNING, record in `ScanReport.module_status`.
-- HIBP is sequential after theHarvester. Signature: `check_hibp_emails(emails: list[str], api_key: str) -> list[dict]`.
+- HIBP is sequential after theHarvester. Signature: `check_hibp_emails(emails: list[str], api_key: str) -> list[dict[str, object]]` (commit dbcb850).
 - Tech fingerprint uses httpx CLI (ProjectDiscovery), not Wappalyzer.
 - English-only strings. Romanian localization deferred.
 - All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
@@ -66,6 +66,20 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
   shadowing the `shodan` Python SDK on import.  Function signature
   `run_shodan(domain, api_key)` unchanged.  Future modules should
   preempt similar SDK-name collisions by suffixing `_recon`.
+- `check_hibp_emails` returns PARTIAL results on mid-scan auth
+  failure (HTTP 401), not `[]` (commit `dbcb850`).  Per-email
+  failures (timeout, 429, other 4xx/5xx, unexpected exceptions
+  including JSONDecodeError) skip that email and continue.
+  Return-list length may be less than input length.  Justification:
+  a 401 mid-list is not the same failure mode as a 401 on email
+  #1 — emails already processed are real, recoverable data;
+  discarding them would force a full re-scan with a fresh key.
+  Symmetric with the per-email 429/timeout skip behavior.
+  Asymmetric with shodan_recon's empty-key-returns-[] because
+  empty-key-from-start is a configuration error with no work to
+  preserve, whereas auth-revoked-mid-scan has partial work worth
+  keeping.  Documented in modules/hibp.py module + function
+  docstrings.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -218,6 +232,16 @@ Plus real-network sanity:
   Expect non-empty list with 8-key normalized banner dicts.  If
   `APIError` fires (invalid key, rate limit), that counts as error-
   path verification.
+- **Phase 2f / hibp** (commit dbcb850): `HIBP_API_KEY` unset at
+  commit time.  Empty-key path verified live (0.00s, WARNING
+  "API key empty", `[]` returned, guard fires before HTTP).  Live
+  happy-path deferred.  Re-run command once key available:
+  ```bash
+  HIBP_API_KEY=<key> .venv/bin/python -c "from modules.hibp import check_hibp_emails; r = check_hibp_emails(['test@example.com'], '$HIBP_API_KEY'); print(r)"
+  ```
+  Expect 1 result with `breached=True` and a non-empty alphabetized
+  breaches list (`test@example.com` is HIBP's documented test
+  account).
 
 ## Open environmental issues
 
