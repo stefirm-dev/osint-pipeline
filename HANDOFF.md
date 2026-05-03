@@ -80,6 +80,9 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
   preserve, whereas auth-revoked-mid-scan has partial work worth
   keeping.  Documented in modules/hibp.py module + function
   docstrings.
+- `run_tech_fingerprint` returns `list[dict[str, Any]]`, not
+  `list[dict]` (commit `59d62ce`).  Required by mypy strict;
+  same `list[dict[str, ...]]` pattern as Phase 2f HIBP.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -292,6 +295,50 @@ Lesson: write process/sequencing decisions to files in the repo (e.g., `docs/BUI
 - Self-corrects effectively through 4+ issues in Phase 1 (packaging, spec deviation, ruff, mypy strict).
 - Drifts back to original specs on resume — the build-order regression in this session is a known failure mode. Pre-empt with a quick context check before each session.
 - Follows checkpoints when explicit — "show plan, wait for approval, then implement, then verify, then commit" worked perfectly.
+
+## Known failure modes
+
+These are recurring display/process bugs observed across phases.
+Countermeasures are listed with each.
+
+### FM #3 — Display strips markdown delimiters
+
+Chat-display rendering strips all markdown-significant characters:
+dunders (``__name__`` → ``name``), backtick code fences
+(``\`\`\` `` → invisible), ``#`` comment markers.  **cat/grep visual
+inspection cannot verify these characters** because their output
+passes through the same stripping layer.
+
+Countermeasures:
+- Counts: ``grep -c``, ``wc -l``
+- Byte dumps: ``xxd``, ``od -c``
+- Hashes: ``shasum -a 256``
+- Positive test evidence: green pytest on the suspect code path
+
+### FM #8 — Tool-display blocks invisible to reviewer
+
+Tool output panels (``read_file``, ``cat``, ``sed`` commands) are
+visible to Hermes but NOT to the reviewer reading pasted output.
+All file contents must be typed **inline as prose** in the
+assistant text reply between ``===== BEGIN ... =====`` /
+``===== END ... =====`` markers.  Precedent: Phase 2d/2e/2f
+multiple rounds of re-pasting because tool output didn't propagate.
+
+### FM #10 — Partial schema reads ("verified" summaries)
+
+"Verified" summaries of external schemas are partial reads, not
+verification.  Requirements: (a) literal source excerpt with
+path/URL between BEGIN/END markers, (b) full key/field list, not
+summary.  Precedent: Phase 2d theHarvester schema "verified" but
+``linkedin_users`` vs ``linkedin_people`` mismatch caught late.
+
+### FM #11 — Patch-operation brittleness
+
+Incremental ``patch()`` calls are brittle; multi-attempt loops
+common for >3 edits on a single file.  For files requiring many
+signature/structural changes, request a full file rewrite instead
+of chained patches.  Precedent: Phase 2e ``replace_all`` cascade
+produced invalid parameter names.
 
 ## Phase 2a prompt (for reference — already pasted)
 

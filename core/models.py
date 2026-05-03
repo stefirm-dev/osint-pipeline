@@ -1,7 +1,8 @@
 """Data models for the OSINT Pipeline.
 
-Uses Pydantic v2 BaseModel. All models are immutable by default and
-provide strict validation matching the JSON schema in DESIGN.md.
+Uses Pydantic v2 BaseModel with strict validation matching the
+JSON schema in DESIGN.md.  Models are NOT ``frozen=True``
+(mutability deferred to Phase 3).
 """
 
 from datetime import date
@@ -130,7 +131,7 @@ class ScanReport(BaseModel):
     meta: ScanMetadata = Field(..., description="Scan metadata")
     findings: list[Finding] = Field(default_factory=list, description="All findings")
     summary: ScanSummary = Field(
-        default_factory=lambda: ScanSummary(), description="Aggregated summary statistics"
+        default_factory=ScanSummary, description="Aggregated summary statistics"
     )
     module_status: list[ModuleStatus] = Field(
         default_factory=list,

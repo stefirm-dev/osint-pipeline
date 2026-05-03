@@ -113,8 +113,14 @@ def run_dns_recon(domain: str) -> dict[str, Any]:
                 )
             elif rdtype == "TXT":
                 result[key] = [str(r).strip('"') for r in answer]
+                # TODO: .strip('"') mangles multi-string TXT records
+                # (255-byte chunks joined by dnspython).  Robust fix:
+                # b"".join(r.strings).decode().  Deferred.
             elif rdtype == "SOA":
                 result["soa"] = str(answer[0])
+                # TODO: SOA rdata retains FQDN trailing dots.
+                # Consistent with raw-rdata contract; aggregator
+                # must handle if comparing across modules.
 
         except dns.resolver.NXDOMAIN:
             logger.warning("NXDOMAIN for apex domain %s — aborting", domain)

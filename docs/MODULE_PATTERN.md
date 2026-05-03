@@ -17,6 +17,16 @@ If the module receives additional inputs from other modules (e.g.  HIBP
 receives a list of emails), pass them as explicit parameters — modules
 never reach into each other's internals.
 
+## Module file naming
+
+When a module file name would collide with an installed Python
+package (e.g. ``shodan.py`` would shadow ``import shodan``),
+suffix the file ``_recon`` instead.  The function name is
+unchanged — only the file is renamed.  Precedent:
+``modules/shodan_recon.py`` (Phase 2e).  Apply this rule
+proactively when adding new modules that import an SDK with
+the same name.
+
 ## Domain normalization
 
 Always normalise the input domain as the **first line after the logger
@@ -94,6 +104,24 @@ url = f"https://api.example.com/?q=%25.{domain}"
 
 Verify with `requests.Request('GET', url).prepare().url` — if the
 `%25` becomes `%2525` you've double-encoded.
+
+## Schema verification
+
+When a module consumes external tool output (CLI JSON, API
+response), the **full schema** must be verified at plan-review
+time:
+
+- Paste the literal upstream output or documentation excerpt
+  (with source URL/file path) between BEGIN/END markers.
+- Include **all** keys — not a summary.
+- Partial reads are a known failure mode (Phase 2d theHarvester
+  schema verified from incomplete docs excerpt; Phase 2g httpx
+  key mapping based on source inspection, not live output).
+
+If the upstream tool is not available at plan-review time, note
+that explicitly and designate the key mapping as provisional.
+Add a source-inspection comment in the module and a deferred-
+sanity-recheck entry in HANDOFF.md.
 
 ## Return-value normalisation
 
@@ -209,6 +237,11 @@ def sample() -> list[dict]:
     return json.loads((FIXTURE_DIR / "crtsh_sample.json").read_text())
 ```
 
+**Fixture files must be diff-reviewed before commit.**  Inline
+the full fixture content between BEGIN/END markers at Step 4
+(diff review).  Precedent: Phase 2f ``hibp_sample.json`` was
+committed without review (5 lines, caught post-commit).
+
 ## Tooling
 
 Every module phase must pass:
@@ -229,3 +262,18 @@ for test-only deps), then run:
 ```bash
 pip install -e ".[dev]"
 ```
+
+## Commit discipline
+
+Every module phase produces exactly two commits:
+
+1. **Implementation commit** — module code, tests, fixtures.
+   Gets a stable hash.
+2. **Docs follow-up commit** — HANDOFF.md updates (deferred
+   sanity recheck, deviations, phase status) referencing the
+   implementation hash.
+
+Never ``--amend`` the implementation commit — amending mutates
+the hash and the docs reference dangles.  A commit cannot contain
+its own hash.  Precedent: Phase 2c amend-recursion incident
+(multiple ``--amend`` rounds chasing a self-referencing hash).

@@ -33,6 +33,9 @@ def run_crtsh(domain: str, timeout: int = 30) -> list[str]:
     try:
         response = requests.get(
             f"https://crt.sh/?q=%25.{domain}&output=json",
+            # TODO: hardcoded %25 is a workaround for requests'
+            # double-encoding of bare %.  Idiomatic alternative:
+            # params={'q': f'%.{domain}', 'output': 'json'}
             timeout=timeout,
         )
         response.raise_for_status()

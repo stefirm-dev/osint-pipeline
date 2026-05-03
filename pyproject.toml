@@ -27,6 +27,7 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.8",
     "pytest-cov>=4.1",
+    "types-requests",
 ]
 
 [project.scripts]
@@ -52,7 +53,7 @@ python_version = "3.11"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = "core.*"
+module = ["core", "core.*"]
 strict = true
 
 [tool.pytest.ini_options]
