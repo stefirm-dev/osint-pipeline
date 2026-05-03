@@ -188,6 +188,19 @@ Plus real-network sanity:
   ```
   Expect non-empty results with multiple sources (crtsh, virustotal,
   alienvault, etc.).
+- **Phase 2d / theHarvester** (commit fc36144): real-network
+  happy-path call deferred — theHarvester not installed on PATH
+  at commit time (`brew install theharvester` needed, or
+  `pipx install theHarvester`).  Error path (FileNotFoundError
+  → WARNING + fixed-shape empty dict, 0.00s elapsed) verified
+  live.  Re-run after installation:
+  ```bash
+  .venv/bin/python -c "from modules.theharvester import run_theharvester; \
+    r = run_theharvester('hackerone.com'); \
+    print(f'emails={len(r[\"emails\"])}, hosts={len(r[\"hosts\"])}, ips={len(r[\"ips\"])}')"
+  ```
+  Expect non-empty results across at least one of the three
+  categories.
 
 ## Open environmental issues
 
