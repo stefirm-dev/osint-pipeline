@@ -1,0 +1,32 @@
+{
+    "emails": [
+        "alice@example.com",
+        "bob@example.com",
+        "alice@example.com",
+        "carol@evilcorp.com",
+        "dave@dev.example.com"
+    ],
+    "hosts": [
+        "www.example.com",
+        "mail.example.com",
+        "www.example.com",
+        "evilcorp.com",
+        "dev.example.com:192.168.1.1",
+        "api.example.com:10.0.0.1",
+        "bad.example.com:not-an-ip",
+        "example.com"
+    ],
+    "ips": [
+        "93.184.216.34",
+        "93.184.216.35",
+        "93.184.216.34"
+    ],
+    "cmd": "theHarvester -d example.com -b bing,crtsh,duckduckgo,hackertarget,dnsdumpster,otx",
+    "linkedin_people": [
+        {"name": "Alice Example", "title": "CEO"}
+    ],
+    "linkedin_links": [],
+    "asns": ["AS15169"],
+    "interesting_urls": ["https://www.example.com/admin"],
+    "shodan": {}
+}
