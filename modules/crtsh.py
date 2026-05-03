@@ -4,6 +4,12 @@ Queries the crt.sh public API to discover SSL certificates issued
 for a domain, revealing subdomains and internal hostnames.
 """
 
+import logging
+
+import requests
+
+logger = logging.getLogger(__name__)
+
 
 def run_crtsh(domain: str, timeout: int = 30) -> list[str]:
     """Query crt.sh for all SSL certificates issued for *domain*.
@@ -14,7 +20,50 @@ def run_crtsh(domain: str, timeout: int = 30) -> list[str]:
 
     Returns:
         A sorted, deduplicated list of names extracted from
-        certificate ``name_value`` fields.
-        Returns an empty list on failure or if no certificates are found.
+        certificate ``name_value`` fields.  Wildcard prefixes
+        (``*.``) are stripped, names are lowercased, and only
+        names matching *domain* (exact or ``*.domain`` suffix)
+        are kept.
+        Returns an empty list on failure or if no certificates
+        are found.
     """
-    raise NotImplementedError("TODO: Phase 2")
+    domain = domain.strip().lower()
+    logger.info("Querying crt.sh for %s", domain)
+
+    try:
+        response = requests.get(
+            f"https://crt.sh/?q=%25.{domain}&output=json",
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        entries = response.json()
+    except requests.Timeout:
+        logger.warning("crt.sh request timed out for %s", domain)
+        return []
+    except requests.ConnectionError:
+        logger.warning("crt.sh connection error for %s", domain)
+        return []
+    except requests.HTTPError as exc:
+        logger.warning(
+            "crt.sh returned non-200 status for %s: %s", domain, exc
+        )
+        return []
+    except (ValueError, requests.JSONDecodeError):
+        logger.warning("crt.sh returned invalid JSON for %s", domain)
+        return []
+
+    names: set[str] = set()
+    for entry in entries:
+        raw = entry.get("name_value", "")
+        for name in raw.split("\n"):
+            name = name.strip().lower()
+            if not name:
+                continue
+            if name.startswith("*."):
+                name = name[2:]
+            if name == domain or name.endswith(f".{domain}"):
+                names.add(name)
+
+    result = sorted(names)
+    logger.info("Found %d unique subdomains for %s", len(result), domain)
+    return result
