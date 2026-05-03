@@ -52,6 +52,11 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
 - `--authorized-by` required on every scan; embedded in report metadata as legal paper trail.
 - All modules follow `docs/MODULE_PATTERN.md`. Deviations require explicit justification in the prompt.
+- `check_dmarc` returns `str | None`, not `bool` (commit `91fd67e`).  The
+  policy string (`reject` / `quarantine` / `none` / `None`) is a strict
+  superset — `bool(check_dmarc(...))` still functions as a presence check.
+  Scorer needs the policy value to distinguish enforcing policies
+  (`p=reject`, `p=quarantine`) from monitor-only (`p=none`).
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -84,7 +89,7 @@ run_theharvester(domain: str) -> dict[str, list[str]]  # {"emails": [], "hosts":
 run_shodan(domain: str, api_key: str) -> list[dict]
 check_hibp_emails(emails: list[str], api_key: str) -> list[dict]
 run_dns_recon(domain: str) -> dict
-check_dmarc(domain: str) -> bool
+check_dmarc(domain: str) -> str | None  # policy: "reject"|"quarantine"|"none"|None. Deliberate deviation from DESIGN.md; bool() preserves presence semantics.
 run_crtsh(domain: str, timeout: int = 30) -> list[str]
 run_tech_fingerprint(domain: str, subdomains: list[str]) -> list[dict]
 
@@ -103,8 +108,9 @@ generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> No
 | Phase 0: Comprehension | ✅ Done. Agent surfaced 9 valid clarifying questions. |
 | Phase 1: Skeleton | ✅ Done. Tag `phase-1-complete`, commit `c433750`. 31 files, 1,767 lines (incl. DESIGN.md). All 6 verifications green. |
 | Phase 2a: crt.sh | ✅ Done. Commit `705acdb`. 11 tests green, ruff/mypy clean. Real-network happy-path sanity deferred (crt.sh 502 outage at commit time). |
-| Phase 2b: dns_recon | 🟡 NEXT |
-| Phase 2c–2g: remaining modules | ⏳ |
+| Phase 2b: dns_recon | ✅ Done. Commit `91fd67e`. 16 tests green, ruff/mypy clean. Real-network sanity verified (google.com, DMARC=reject). |
+| Phase 2c: subfinder | 🟡 NEXT |
+| Phase 2d–2g: remaining modules | ⏳ |
 | Phase 3: aggregator + scorer | ⏳ AFTER all 7 modules done |
 | Phase 4: reporter | ⏳ |
 | Phase 5: integration | ⏳ |
@@ -149,6 +155,10 @@ Plus real-network sanity:
 - `modules/crtsh.py` uses hardcoded `%25` in f-string for crt.sh
   wildcard. Idiomatic fix is `params={'q': f'%.{domain}', ...}` (let
   requests handle URL encoding). Non-blocking; consider at end of Phase 2.
+- `modules/dns_recon.py` TXT parsing uses `str(rdata).strip('"')` which
+  mangles multi-string TXT records (records joined from 255-byte chunks
+  lose interior quotes).  Robust fix: `b"".join(rdata.strings).decode()`.
+  Defer until a real domain trips it.
 
 ## Deferred sanity rechecks
 

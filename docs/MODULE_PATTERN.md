@@ -101,6 +101,12 @@ Verify with `requests.Request('GET', url).prepare().url` — if the
 - Lists: sorted, deduplicated (use `set()` then `sorted()`)
 - Wildcard prefixes (`*.`): strip exactly 2 characters before
   applying domain/scope filters
+- FQDN trailing dots: strip exactly **one** trailing dot from
+  FQDN-bearing fields (MX hosts, NS targets, SOA mname/rname).
+  Never call ``rstrip(".")`` — that would strip multiple dots or
+  destroy RFC 7505 null MX records (``"0 ."``), where the bare
+  ``.`` is semantically meaningful.  Implementation guard: only
+  strip if the resulting host has length > 1.
 
 ## Return-shape contracts
 
