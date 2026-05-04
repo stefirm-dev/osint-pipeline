@@ -83,6 +83,32 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - `run_tech_fingerprint` returns `list[dict[str, Any]]`, not
   `list[dict]` (commit `59d62ce`).  Required by mypy strict;
   same `list[dict[str, ...]]` pattern as Phase 2f HIBP.
+- `aggregate()` produces `ScanReport` with `severity="INFO"`
+  placeholder and `recommendation=""` placeholder on every
+  finding.  `score()` overwrites both (commit `a922d57`).
+- `get_risk_rating(summary) -> str` is a pure helper in
+  `core/score.py`, NOT a field on `ScanSummary`.  Derives
+  `"HIGH"` / `"MEDIUM"` / `"LOW"` / `"INFO"` from summary counts.
+  Reporter calls this in Phase 4.
+- `check_dmarc()` runs separately from `run_dns_recon()`.
+  main.py (Phase 5) merges `check_dmarc(domain)` result as
+  `dns_output["dmarc"]` before passing to `aggregate()`.
+  `aggregate()` expects the merged key.
+- Dedup only within same `(category, affected_asset)` tuple.
+  Different categories = different findings, even for the same
+  entity (e.g. admin@example.com as `email` vs `credential_leak`).
+- crtsh findings are `category="certificate"` — NOT `"subdomain"`.
+  They never dedup with subfinder/theHarvester subdomains.
+- theHarvester `hosts` use `category="subdomain"` (not `"host"`).
+  `"host"` category removed entirely.  theHarvester hosts dedup
+  with subfinder on `(subdomain, lowercased_hostname)`.
+- HIBP entries with `breached=False` produce NO finding.
+  Only breached accounts get `credential_leak` findings.
+- `"spf"` key in dns_recon output is skipped by aggregate
+  (redundant — SPF is already in the TXT record finding).
+- Finding IDs are sequential FIND-001 through FIND-NNN,
+  zero-padded to 3 digits, assigned after cross-module dedup.
+- Findings sorted by `(category, title)` for deterministic output.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -97,7 +123,7 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 | Phase 2e | shodan |
 | Phase 2f | hibp |
 | Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network happy-path deferred (httpx binary not installed). |
-| Phase 3 | aggregator + scorer (only AFTER all 7 modules are real) |
+| Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green, ruff/mypy clean. |
 | Phase 4 | reporter (Jinja2 + WeasyPrint) |
 | Phase 5 | integration in main.py |
 | Phase 6 | sample report on dummy domain |
@@ -135,9 +161,12 @@ generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> No
 | Phase 1: Skeleton | ✅ Done. Tag `phase-1-complete`, commit `c433750`. 31 files, 1,767 lines (incl. DESIGN.md). All 6 verifications green. |
 | Phase 2a: crt.sh | ✅ Done. Commit `705acdb`. 11 tests green, ruff/mypy clean. Real-network happy-path sanity deferred (crt.sh 502 outage at commit time). |
 | Phase 2b: dns_recon | ✅ Done. Commit `91fd67e`. 16 tests green, ruff/mypy clean. Real-network sanity verified (google.com, DMARC=reject). |
-| Phase 2c: subfinder | 🟡 NEXT |
-| Phase 2d–2g: remaining modules | ⏳ |
-| Phase 3: aggregator + scorer | ⏳ AFTER all 7 modules done |
+| Phase 2c: subfinder | ✅ Done. Commit `64cf798`. 15 tests green, ruff/mypy clean. Real-network sanity deferred (binary not installed). |
+| Phase 2d: theharvester | ✅ Done. Commit `fc36144`. 11 tests green, ruff/mypy clean. Real-network sanity deferred (binary not installed). |
+| Phase 2e: shodan | ✅ Done. Commit `36430c8`. 12 tests green, ruff/mypy clean. Real-network sanity deferred (API key unavailable). |
+| Phase 2f: hibp | ✅ Done. Commit `dbcb850`. 15 tests green, ruff/mypy clean. Real-network sanity deferred (API key unavailable). |
+| Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network sanity deferred (binary not installed). |
+| Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green (0.03s), ruff/mypy clean. 23 findings from composite fixture, severity counts verified. |
 | Phase 4: reporter | ⏳ |
 | Phase 5: integration | ⏳ |
 | Phase 6: demo report | ⏳ |
