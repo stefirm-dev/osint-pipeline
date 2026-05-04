@@ -1,0 +1,35 @@
+{
+  "crtsh": ["www.example.com", "mail.example.com", "*.example.com"],
+  "dns_recon": {
+    "a": ["93.184.216.34"],
+    "aaaa": [],
+    "mx": ["10 mail.example.com"],
+    "ns": ["ns1.example.com", "ns2.example.com"],
+    "txt": ["v=spf1 include:_spf.example.com ~all"],
+    "soa": "ns1.example.com admin.example.com 2025010101 7200 3600 1209600 3600",
+    "spf": "v=spf1 include:_spf.example.com ~all",
+    "dmarc": null
+  },
+  "subfinder": [
+    {"host": "www.example.com", "source": "crtsh"},
+    {"host": "api.example.com", "source": "dnsdumpster"}
+  ],
+  "theharvester": {
+    "emails": ["admin@example.com", "contact@example.com"],
+    "hosts": ["www.example.com", "dev.example.com"],
+    "ips": ["93.184.216.34", "93.184.216.35"]
+  },
+  "shodan": [
+    {"ip": "93.184.216.34", "port": 443, "transport": "tcp", "product": "nginx", "version": "1.18.0", "hostnames": ["www.example.com"], "timestamp": "2025-01-15T12:00:00", "vulns": []},
+    {"ip": "93.184.216.34", "port": 22, "transport": "tcp", "product": "OpenSSH", "version": "8.9", "hostnames": [], "timestamp": "2025-01-15T12:00:00", "vulns": ["CVE-2024-6387"]},
+    {"ip": "93.184.216.35", "port": 80, "transport": "tcp", "product": "Apache", "version": "2.4.54", "hostnames": [], "timestamp": "2025-01-14T12:00:00", "vulns": []}
+  ],
+  "hibp": [
+    {"email": "admin@example.com", "breached": true, "breaches": ["Adobe", "LinkedIn"], "paste_count": 0},
+    {"email": "contact@example.com", "breached": true, "breaches": ["Gawker"], "paste_count": 0}
+  ],
+  "tech_fingerprint": [
+    {"host": "www.example.com", "status_code": 200, "title": "Example Domain", "tech": ["nginx", "React"], "server": "nginx/1.18.0"},
+    {"host": "api.example.com", "status_code": 200, "title": "API", "tech": ["Express"], "server": "Express"}
+  ]
+}
