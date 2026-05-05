@@ -52,9 +52,9 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
 - `--authorized-by` required on every scan; embedded in report metadata as legal paper trail.
 - All modules follow `docs/MODULE_PATTERN.md`. Deviations require explicit justification in the prompt.
-- Total collected tests: **124** (pytest --co -q, 2026-05-04).  26 tests for
+- Total collected tests: **140** (pytest -q verified, 2026-05-05).  26 tests for
   aggregate/scorer (Phase 3), 95 tests for 7 OSINT modules (Phase 2a–2g),
-  3 smoke tests.
+  3 smoke tests, 16 tests for reporter (Phase 4).
 - `check_dmarc` returns `str | None`, not `bool` (commit `91fd67e`).  The
   policy string (`reject` / `quarantine` / `none` / `None`) is a strict
   superset — `bool(check_dmarc(...))` still functions as a presence check.
@@ -112,6 +112,23 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - Finding IDs are sequential FIND-001 through FIND-NNN,
   zero-padded to 3 digits, assigned after cross-module dedup.
 - Findings sorted by `(category, title)` for deterministic output.
+- `generate_report(report, output_path, template_dir) -> None` renders a
+  scored ScanReport into a branded PDF via Jinja2 + WeasyPrint
+  (commit `870e192`).  WeasyPrint is imported lazily inside
+  ``_write_pdf`` so the module remains importable when Pango/Cairo
+  native libraries are absent on macOS.
+- Reporter failures log ERROR and re-raise — unlike modules which
+  silently return empty on failure.  If the report cannot be
+  generated, the scan run produced nothing; this is an error.
+- Jinja2 autoescaping is enabled for HTML/XML via
+  ``select_autoescape(["html", "xml"])``.  Finding evidence and
+  module names may contain untrusted external text.
+- Reporter tests mock WeasyPrint entirely (``_write_pdf`` via
+  ``unittest.mock.patch``, or pre-populate ``weasyprint`` mock in
+  ``sys.modules``).  No native library dependency for tests.
+- Real PDF generation on macOS requires Pango/Cairo native
+  libraries (e.g. ``brew install pango cairo``).  Deployment
+  concern deferred to Phase 6.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -127,7 +144,7 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 | Phase 2f | hibp |
 | Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network happy-path deferred (httpx binary not installed). |
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green, ruff/mypy clean. |
-| Phase 4 | reporter (Jinja2 + WeasyPrint) |
+| Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Real PDF deferred (WeasyPrint native libs absent). |
 | Phase 5 | integration in main.py |
 | Phase 6 | sample report on dummy domain |
 
@@ -170,7 +187,7 @@ generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> No
 | Phase 2f: hibp | ✅ Done. Commit `dbcb850`. 15 tests green, ruff/mypy clean. Real-network sanity deferred (API key unavailable). |
 | Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network sanity deferred (binary not installed). |
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green (0.03s), ruff/mypy clean. 23 findings from composite fixture, severity counts verified. |
-| Phase 4: reporter | ⏳ |
+| Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Template verified against production exposure_report.html. |
 | Phase 5: integration | ⏳ |
 | Phase 6: demo report | ⏳ |
 
