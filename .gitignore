@@ -33,12 +33,10 @@ env/
 Thumbs.db
 
 # Build artifacts
-output/*.pdf
-output/*.html
-output/*.json
+/output/*
 
 # Keep the directory
-!output/.gitkeep
+!/output/.gitkeep
 
 # Coverage
 htmlcov/
