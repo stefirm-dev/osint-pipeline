@@ -52,9 +52,11 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
 - `--authorized-by` required on every scan; embedded in report metadata as legal paper trail.
 - All modules follow `docs/MODULE_PATTERN.md`. Deviations require explicit justification in the prompt.
-- Total collected tests: **140** (pytest -q verified, 2026-05-05).  26 tests for
-  aggregate/scorer (Phase 3), 95 tests for 7 OSINT modules (Phase 2a–2g),
-  3 smoke tests, 16 tests for reporter (Phase 4).
+- Total collected tests: **153 passed** (pytest verified after Phase 5,
+  implementation commit `4d66258`).  26 tests for aggregate/score
+  (Phase 3), 95 tests for 7 OSINT modules (Phase 2a–2g), 3 smoke tests,
+  16 tests for reporter (Phase 4), and 13 tests for CLI orchestration
+  (Phase 5).
 - `check_dmarc` returns `str | None`, not `bool` (commit `91fd67e`).  The
   policy string (`reject` / `quarantine` / `none` / `None`) is a strict
   superset — `bool(check_dmarc(...))` still functions as a presence check.
@@ -129,6 +131,19 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - Real PDF generation on macOS requires Pango/Cairo native
   libraries (e.g. ``brew install pango cairo``).  Deployment
   concern deferred to Phase 6.
+- Phase 5 integration is complete in implementation commit `4d66258`.
+  Click CLI now orchestrates modules → `aggregate()` → explicit
+  `ModuleStatus` override → `score()` → `generate_report()`.
+  `--authorized-by` remains required and is embedded in
+  `ScanMetadata`/the rendered report.  Shodan is skipped without a
+  CLI/env API key.  HIBP is skipped without discovered emails or
+  without a CLI/env API key.  DMARC is merged into
+  `dns_output["dmarc"]`.  Module exceptions become failed
+  `ModuleStatus` entries and the pipeline continues with neutral
+  output.  Empty successful module outputs are marked success.
+  Reporter failure is fatal/nonzero.  PDF output path is deterministic:
+  `<domain>-exposure-report.pdf` under `--output`.  No Phase 6 sample
+  report has been generated.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -145,10 +160,10 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 | Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network happy-path deferred (httpx binary not installed). |
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green, ruff/mypy clean. |
 | Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Real PDF deferred (WeasyPrint native libs absent). |
-| Phase 5 | integration in main.py |
-| Phase 6 | sample report on dummy domain |
+| Phase 5 integration | ✅ Complete, impl `4d66258`. 153 passed, ruff/mypy clean. |
+| Phase 6 sample report | ⏳ Not started. |
 
-One module per phase. Aggregator/scorer deferred until all modules produce real output shapes.
+Historical build order used one module per phase. Aggregator/score and reporting are now complete; Phase 6 sample report remains not started.
 
 The agent confirmed this updated order at end of last session. If a future session drifts back to DESIGN.md's original plan, correct it.
 
@@ -188,8 +203,16 @@ generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> No
 | Phase 2g: tech_fingerprint | ✅ Done. Commit `59d62ce`. 13 tests green, ruff/mypy clean. Real-network sanity deferred (binary not installed). |
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green (0.03s), ruff/mypy clean. 23 findings from composite fixture, severity counts verified. |
 | Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Template verified against production exposure_report.html. |
-| Phase 5: integration | ⏳ |
-| Phase 6: demo report | ⏳ |
+| Phase 5 integration | ✅ Complete, impl `4d66258`. Click orchestration wired with explicit ModuleStatus override; 153 passed, ruff/mypy clean. |
+| Phase 6 sample report | ⏳ Not started. No sample report generated. |
+
+## Current verification
+
+- py_compile main.py tests/test_main.py OK
+- ruff clean
+- mypy core/ reporting clean
+- pytest tests/test_main.py: 13 passed
+- pytest total: 153 passed
 
 ## Phase 2a workflow (current)
 
