@@ -49,6 +49,7 @@
 
 {% block summary %}
 <h3>Executive Summary</h3>
+<p><strong>Overall Risk Rating: {{ risk_rating }}</strong></p>
 <table>
     <tr>
         <th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Info</th><th>Total</th>
@@ -83,6 +84,30 @@
 </div>
 {% endfor %}
 {% endblock %}
+
+{% block module_status %}
+<h3>Module Execution Status</h3>
+<table>
+    <tr>
+        <th>Module</th><th>Status</th><th>Details</th>
+    </tr>
+    {% for m in module_status %}
+    <tr>
+        <td>{{ m.module_name }}</td>
+        <td>{{ m.status }}</td>
+        <td>{% if m.error_message %}{{ m.error_message }}
+            {% elif m.duration_ms is not none %}{{ m.duration_ms }} ms
+            {% else %}&mdash;{% endif %}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}
+
+<footer style="margin-top: 3rem; font-size: 0.85rem; color: #9ca3af; border-top: 1px solid #e5e7eb; padding-top: 1rem;">
+  DiogeNIS2 OSINT Pipeline &mdash; CyberCynics &mdash;
+  Report version {{ meta.report_version }} &middot;
+  Generated {{ meta.scan_date }}
+</footer>
 
 </body>
 </html>

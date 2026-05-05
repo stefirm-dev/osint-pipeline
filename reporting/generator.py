@@ -1,11 +1,23 @@
 """Report generation — renders a ScanReport into a branded PDF.
 
 Uses Jinja2 for HTML templating and WeasyPrint for PDF conversion.
+WeasyPrint is imported lazily inside ``_write_pdf`` so the module
+remains importable when native libraries (pango, cairo) are absent.
 """
 
+from __future__ import annotations
+
+import logging
 from pathlib import Path
 
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
 from core.models import ScanReport
+from core.score import get_risk_rating
+
+logger = logging.getLogger(__name__)
+
+TEMPLATE_NAME = "exposure_report.html"
 
 
 def generate_report(
@@ -23,5 +35,99 @@ def generate_report(
 
     Raises:
         FileNotFoundError: If the template file is missing.
+        RuntimeError: If template rendering or PDF generation fails.
     """
-    raise NotImplementedError("TODO: Phase 2")
+    logger.info(
+        "Generating PDF report for %s → %s",
+        report.meta.client_domain,
+        output_path,
+    )
+
+    # 1. Validate template exists
+    template_path = template_dir / TEMPLATE_NAME
+    if not template_path.is_file():
+        logger.error("Template not found: %s", template_path)
+        raise FileNotFoundError(f"Template not found: {template_path}")
+
+    # 2. Create output directory
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # 3. Build Jinja2 environment
+    env = Environment(
+        loader=FileSystemLoader(str(template_dir)),
+        autoescape=select_autoescape(["html", "xml"]),
+    )
+
+    # 4. Compute risk rating
+    risk_rating = get_risk_rating(report.summary)
+
+    # 5. Render HTML
+    try:
+        template = env.get_template(TEMPLATE_NAME)
+        html = template.render(
+            meta=report.meta,
+            summary=report.summary,
+            findings=report.findings,
+            module_status=report.module_status,
+            risk_rating=risk_rating,
+        )
+    except Exception as exc:
+        logger.error(
+            "Template rendering failed for %s: %s",
+            report.meta.client_domain,
+            exc,
+        )
+        raise RuntimeError(
+            f"Template rendering failed for {report.meta.client_domain}"
+        ) from exc
+
+    # 6. Write PDF
+    _write_pdf(html, output_path)
+
+    logger.info(
+        "PDF report written: %d findings, risk=%s → %s",
+        len(report.findings),
+        risk_rating,
+        output_path,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Internal helper — lazy WeasyPrint import
+# ---------------------------------------------------------------------------
+
+
+def _write_pdf(html: str, output_path: Path) -> None:
+    """Convert *html* to PDF and write to *output_path*.
+
+    WeasyPrint is imported inside this function so that
+    ``reporting.generator`` remains importable when the
+    native Pango/Cairo libraries that WeasyPrint depends on
+    are not installed.
+
+    Args:
+        html: The rendered HTML string.
+        output_path: Destination file path for the PDF.
+
+    Raises:
+        RuntimeError: If WeasyPrint cannot be imported or PDF
+            generation fails.
+    """
+    try:
+        from weasyprint import HTML
+    except ImportError as exc:
+        logger.error("WeasyPrint import failed: %s", exc)
+        raise RuntimeError("WeasyPrint is not installed") from exc
+    except OSError as exc:
+        logger.error(
+            "WeasyPrint native library load failed: %s", exc
+        )
+        raise RuntimeError(
+            "WeasyPrint native libraries not available"
+        ) from exc
+
+    try:
+        HTML(string=html).write_pdf(output_path)
+    except Exception as exc:
+        logger.error("PDF generation failed: %s", exc)
+        raise RuntimeError("PDF generation failed") from exc
