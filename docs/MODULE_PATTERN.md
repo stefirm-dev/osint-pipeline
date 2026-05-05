@@ -27,6 +27,14 @@ unchanged — only the file is renamed.  Precedent:
 proactively when adding new modules that import an SDK with
 the same name.
 
+### ProjectDiscovery httpx naming
+
+The ``tech_fingerprint`` module uses **ProjectDiscovery httpx**,
+a Go binary for HTTP probing, NOT the Python ``httpx`` HTTP client
+library.  When ambiguity matters, prefer ``httpx (ProjectDiscovery)``
+or ``pd-httpx``.  Install via ``brew install httpx`` (macOS) or
+``go install github.com/projectdiscovery/httpx/cmd/httpx@latest``.
+
 ## Domain normalization
 
 Always normalise the input domain as the **first line after the logger
@@ -277,3 +285,32 @@ Never ``--amend`` the implementation commit — amending mutates
 the hash and the docs reference dangles.  A commit cannot contain
 its own hash.  Precedent: Phase 2c amend-recursion incident
 (multiple ``--amend`` rounds chasing a self-referencing hash).
+
+## Exact-output verification
+
+Do not rely on markdown-rendered pasted code as exact proof.
+Rendered output may strip or mutate dunders, backticks, markdown
+fences, and exact code characters.  For exact verification use
+counts (``wc -l``, ``grep -c``), byte dumps (``xxd``, ``od -c``),
+hashes (``shasum``), or positive pytest evidence on the suspect
+code path.  Never trust ``cat``/``grep`` output displayed through
+a chat rendering layer — it passes through the same stripping
+pipeline.
+
+## Tool-output visibility
+
+Tool output panels (``read_file``, ``cat``, ``sed``, terminal
+commands) are visible to the agent but NOT to the reviewer.
+All verification output that the reviewer needs to inspect must
+be typed inline as prose in the assistant text reply between
+``===== BEGIN ... =====`` / ``===== END ... =====`` markers.
+Precedent: Phase 2d/2e/2f multiple rounds of re-pasting because
+terminal tool output didn't propagate to the reviewer.
+
+## Patch-operation brittleness
+
+Incremental ``patch()`` calls are brittle — multi-attempt loops
+are common for more than three signature edits on a single file.
+For files requiring many structural changes, prefer a full file
+rewrite over chained patches.  Precedent: Phase 2e ``replace_all``
+cascade produced invalid parameter names requiring recovery.

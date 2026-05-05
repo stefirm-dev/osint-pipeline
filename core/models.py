@@ -1,8 +1,9 @@
 """Data models for the OSINT Pipeline.
 
 Uses Pydantic v2 BaseModel with strict validation matching the
-JSON schema in DESIGN.md.  Models are NOT ``frozen=True``
-(mutability deferred to Phase 3).
+JSON schema in DESIGN.md.  Models are mutable by design —
+``score()`` mutates findings in place and ``aggregate()``
+populates ``ScanReport`` dynamically.
 """
 
 from datetime import date

@@ -52,6 +52,9 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - All tests mock external I/O. Real network only allowed in explicit sanity-check commands.
 - `--authorized-by` required on every scan; embedded in report metadata as legal paper trail.
 - All modules follow `docs/MODULE_PATTERN.md`. Deviations require explicit justification in the prompt.
+- Total collected tests: **124** (pytest --co -q, 2026-05-04).  26 tests for
+  aggregate/scorer (Phase 3), 95 tests for 7 OSINT modules (Phase 2a–2g),
+  3 smoke tests.
 - `check_dmarc` returns `str | None`, not `bool` (commit `91fd67e`).  The
   policy string (`reject` / `quarantine` / `none` / `None`) is a strict
   superset — `bool(check_dmarc(...))` still functions as a presence check.
@@ -203,9 +206,15 @@ Plus real-network sanity:
 
 ## Tech debt (non-blocking, address after Phase 2)
 
-- `core/models.py` docstring claims "immutable by default" but models aren't `frozen=True`. Either add `model_config = ConfigDict(frozen=True)` or fix docstring.
-- `ScanReport.summary` uses `default_factory=lambda: ScanSummary()` — replace with `default_factory=ScanSummary` and verify mypy still passes.
-- `[tool.mypy.overrides] module = "core.*"` doesn't match bare `core/__init__.py`. Not blocking.
+- `core/models.py` docstring previously claimed immutability deferred to
+  Phase 3.  Resolved: docstring now accurately states models are mutable
+  by design.  Commit: reconciliation cleanup batch.
+- `ScanReport.summary` `default_factory` was corrected from a lambda
+  wrapper to `default_factory=ScanSummary` in commit 7e47770.  Mypy
+  clean.  RESOLVED.
+- `[tool.mypy.overrides] module` was corrected from `"core.*"` to
+  `["core", "core.*"]` in commit 7e47770 — bare `core/__init__.py`
+  now correctly receives strict mode.  RESOLVED.
 - Hatch build uses `only-include = ["main.py"]` alongside packages — works but worth verifying portability.
 - `modules/crtsh.py` uses hardcoded `%25` in f-string for crt.sh
   wildcard. Idiomatic fix is `params={'q': f'%.{domain}', ...}` (let
@@ -214,6 +223,11 @@ Plus real-network sanity:
   mangles multi-string TXT records (records joined from 255-byte chunks
   lose interior quotes).  Robust fix: `b"".join(rdata.strings).decode()`.
   Defer until a real domain trips it.
+- `types-requests` is declared in `pyproject.toml` dev dependencies
+  (commit 7e47770) but not installed in the venv.  Run
+  `pip install types-requests` to enable full mypy type coverage for
+  `requests`-based modules.  Mypy currently has
+  `ignore_missing_imports = true` so this is non-blocking.
 
 ## Deferred sanity rechecks
 
@@ -292,6 +306,13 @@ Plus real-network sanity:
 
 ## Open environmental issues
 
+- **Install subfinder, theHarvester, and ProjectDiscovery httpx before
+  Phase 5 integration.**  End-to-end validation needs all three CLI
+  tools on PATH.  Install commands (macOS):
+  - `brew install subfinder`
+  - `brew install theharvester` (or `pipx install theHarvester`)
+  - `brew install httpx` (ProjectDiscovery Go binary)
+  - Or via Go: `go install github.com/projectdiscovery/httpx/cmd/httpx@latest`
 - Hermes Docker sandbox not configured. Currently `terminal.backend: local`. For Phase 2 work (writing code, light shell), local is fine. Reconsider before unsupervised runs.
 - tirith security scanner enabled but binary not installed — falls back to regex. Acceptable for now.
 - CI targets `main` but working on `hermes-build`. CI fires only on merge.

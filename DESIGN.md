@@ -1,5 +1,11 @@
 ## Design Philosophy
 
+> **Scope note:** This document is the original design. The Python pipeline
+> is the chosen implementation path.  n8n sections below (from line ~400)
+> are historical context only and OUT OF SCOPE for implementation.  For
+> current build status, phase completion, and locked decisions, see
+> ``HANDOFF.md`` in the repo root.
+
 You're building a **reconnaissance automation wrapper**, not a product. The goal is:
 
 - Input a client domain → run multiple tools → merge results → generate a professional report
@@ -36,8 +42,8 @@ text
 │  └───────────┘   │ (crt.sh API)      │  │
 │                  └───────────────────┘  │
 │  ┌───────────────────────────────────   │
-│  │ Tech Fingerprinting (Wappalyzer  │   │
-│  │ API / httpx headers)             │   │
+│  │ Tech Fingerprinting          │   │
+│  │ (ProjectDiscovery httpx)     │   │
 │  └───────────────────────────────────┘  │
 └──────────────┬──────────────────────────┘
                │
@@ -332,6 +338,11 @@ def generate_report(findings_json: dict, output_path: str):
 
 ## Build Order (Recommended)
 
+> **Note:** This 6-week plan is superseded by the actual phase-by-phase
+> build.  The pipeline was built one module per phase with the aggregator
+> deferred until all 7 modules were complete.  See ``HANDOFF.md`` for the
+> executed build order and phase status.
+
 This is how I'd sequence the development to get to a working pipeline fastest:
 
 |Week|What to Build|Why This Order|
@@ -435,7 +446,7 @@ text
 │  Branch 4: Execute Command → theHarvester     │
 │  Branch 5: HTTP Request → HIBP API            │
 │  Branch 6: Execute Command → dig (DNS)        │
-│  Branch 7: HTTP Request → httpx / Wappalyzer  │
+│  Branch 7: HTTP Request → ProjectDiscovery httpx  │
 └──────────────────┬───────────────────────────┘
                    │
                    ▼
