@@ -128,9 +128,10 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 - Reporter tests mock WeasyPrint entirely (``_write_pdf`` via
   ``unittest.mock.patch``, or pre-populate ``weasyprint`` mock in
   ``sys.modules``).  No native library dependency for tests.
-- Real PDF generation on macOS requires Pango/Cairo native
-  libraries (e.g. ``brew install pango cairo``).  Deployment
-  concern deferred to Phase 6.
+- Real PDF generation on macOS requires Homebrew native libraries
+  on macOS: ``brew install pango cairo glib gobject-introspection``.
+  In Stefan's shell, WeasyPrint imports when Python is run with
+  ``DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH}"``.
 - Phase 5 integration is complete in implementation commit `4d66258`.
   Click CLI now orchestrates modules → `aggregate()` → explicit
   `ModuleStatus` override → `score()` → `generate_report()`.
@@ -144,6 +145,20 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
   Reporter failure is fatal/nonzero.  PDF output path is deterministic:
   `<domain>-exposure-report.pdf` under `--output`.  No Phase 6 sample
   report has been generated.
+- Phase 6A synthetic/offline PDF rendering validation is complete.
+  This was not a live scan. No OSINT modules were run, no network
+  checks were run, no API keys were used, and no project CLI scan was
+  run.  A synthetic in-memory ``ScanReport`` for ``example.test`` was
+  rendered via ``generate_report()`` with authorization string
+  ``Synthetic validation approved by Stefan / stefirm-dev, local offline test only``.
+  The generated artifact was ``output/example.test-exposure-report.pdf``
+  (PDF document, version 1.7; size=27735; header=b'%PDF-1.7';
+  is_pdf=True).  The artifact was generated under ``output/`` and
+  intentionally not committed; it is ignored by ``.gitignore`` via
+  ``/output/*``.  The temporary script lived under ``/tmp`` and was
+  removed.  Commit `48d9c99` updated ``.gitignore`` to ignore generated
+  output artifacts recursively.  Phase 6B authorized live validation
+  remains not started and requires explicit approval.
 
 ## Build order — UPDATED (supersedes DESIGN.md's 6-week plan)
 
@@ -161,9 +176,10 @@ Passive reconnaissance automation wrapper. Input client domain → run 7 OSINT m
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green, ruff/mypy clean. |
 | Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Real PDF deferred (WeasyPrint native libs absent). |
 | Phase 5 integration | ✅ Complete, impl `4d66258`. 153 passed, ruff/mypy clean. |
-| Phase 6 sample report | ⏳ Not started. |
+| Phase 6A synthetic PDF validation | ✅ Complete. Offline synthetic report rendered; artifact ignored and not committed. |
+| Phase 6B authorized live validation | ⏳ Not started. Requires explicit approval. |
 
-Historical build order used one module per phase. Aggregator/score and reporting are now complete; Phase 6 sample report remains not started.
+Historical build order used one module per phase. Aggregator/score and reporting are now complete; Phase 6A synthetic PDF validation is complete, and Phase 6B authorized live validation remains not started.
 
 The agent confirmed this updated order at end of last session. If a future session drifts back to DESIGN.md's original plan, correct it.
 
@@ -204,7 +220,8 @@ generate_report(report: ScanReport, output_path: Path, template_dir: Path) -> No
 | Phase 3: aggregator + scorer | ✅ Done. Commit `a922d57`. 26 tests green (0.03s), ruff/mypy clean. 23 findings from composite fixture, severity counts verified. |
 | Phase 4: reporter | ✅ Done. Commit `870e192`. 16 tests green (0.07s), ruff/mypy clean. Template verified against production exposure_report.html. |
 | Phase 5 integration | ✅ Complete, impl `4d66258`. Click orchestration wired with explicit ModuleStatus override; 153 passed, ruff/mypy clean. |
-| Phase 6 sample report | ⏳ Not started. No sample report generated. |
+| Phase 6A synthetic PDF validation | ✅ Complete. Offline synthetic report rendered for `example.test`; artifact ignored and not committed. |
+| Phase 6B authorized live validation | ⏳ Not started. Requires explicit approval; no live scan has been run. |
 
 ## Current verification
 
