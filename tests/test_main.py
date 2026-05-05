@@ -1,0 +1,449 @@
+"""Tests for main.py CLI orchestration."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from click.testing import CliRunner
+
+import main
+from core.models import ScanReport
+
+
+@pytest.fixture(autouse=True)
+def clear_api_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SHODAN_API_KEY", raising=False)
+    monkeypatch.delenv("HIBP_API_KEY", raising=False)
+
+
+@pytest.fixture
+def runner() -> CliRunner:
+    return CliRunner()
+
+
+@pytest.fixture
+def module_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
+    mocks: dict[str, Mock] = {
+        "run_crtsh": Mock(return_value=["cert.example.com"]),
+        "run_dns_recon": Mock(
+            return_value={
+                "a": ["93.184.216.34"],
+                "aaaa": [],
+                "mx": [],
+                "ns": [],
+                "txt": [],
+                "soa": None,
+                "spf": None,
+            }
+        ),
+        "check_dmarc": Mock(return_value="reject"),
+        "run_subfinder": Mock(
+            return_value=[
+                {"host": "www.example.com", "source": "mock"},
+                {"host": "api.example.com", "source": "mock"},
+            ]
+        ),
+        "run_theharvester": Mock(
+            return_value={
+                "emails": ["alice@example.com"],
+                "hosts": ["portal.example.com"],
+                "ips": [],
+            }
+        ),
+        "run_shodan": Mock(
+            return_value=[
+                {
+                    "ip": "93.184.216.34",
+                    "port": 443,
+                    "transport": "tcp",
+                    "product": "nginx",
+                    "version": "1.25",
+                    "hostnames": ["www.example.com"],
+                    "timestamp": "2026-05-01T00:00:00",
+                    "vulns": [],
+                }
+            ]
+        ),
+        "check_hibp_emails": Mock(
+            return_value=[
+                {
+                    "email": "alice@example.com",
+                    "breached": True,
+                    "breaches": ["ExampleBreach"],
+                    "paste_count": 0,
+                }
+            ]
+        ),
+        "run_tech_fingerprint": Mock(
+            return_value=[
+                {
+                    "host": "www.example.com",
+                    "status_code": 200,
+                    "title": "Example",
+                    "tech": ["Nginx"],
+                    "server": "nginx",
+                }
+            ]
+        ),
+        "generate_report": Mock(return_value=None),
+    }
+
+    for name, mock in mocks.items():
+        monkeypatch.setattr(main, name, mock)
+
+    return mocks
+
+
+def _scan_args(tmp_path: Path, *extra: str) -> list[str]:
+    return [
+        "scan",
+        "--domain",
+        "example.com",
+        "--authorized-by",
+        "Written authorization from Test User",
+        "--output",
+        str(tmp_path),
+        *extra,
+    ]
+
+
+def _report_from_generate_report(generate_report: Mock) -> ScanReport:
+    return generate_report.call_args.args[0]
+
+
+def _module_statuses(report: ScanReport) -> dict[str, str]:
+    return {status.module_name: status.status for status in report.module_status}
+
+
+def _module_errors(report: ScanReport) -> dict[str, str | None]:
+    return {status.module_name: status.error_message for status in report.module_status}
+
+
+def test_missing_authorized_by_exits_nonzero_and_no_modules_called(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        [
+            "scan",
+            "--domain",
+            "example.com",
+            "--output",
+            str(tmp_path),
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ],
+    )
+
+    assert result.exit_code != 0
+    for mock in module_mocks.values():
+        mock.assert_not_called()
+
+
+def test_happy_path_with_api_keys(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    assert "Report generated:" in result.output
+    module_mocks["run_crtsh"].assert_called_once_with("example.com")
+    module_mocks["run_dns_recon"].assert_called_once_with("example.com")
+    module_mocks["check_dmarc"].assert_called_once_with("example.com")
+    module_mocks["run_subfinder"].assert_called_once_with("example.com")
+    module_mocks["run_theharvester"].assert_called_once_with("example.com")
+    module_mocks["run_shodan"].assert_called_once_with("example.com", "shodan-key")
+    module_mocks["check_hibp_emails"].assert_called_once_with(
+        ["alice@example.com"], "hibp-key"
+    )
+    module_mocks["run_tech_fingerprint"].assert_called_once_with(
+        "example.com",
+        ["api.example.com", "portal.example.com", "www.example.com"],
+    )
+    module_mocks["generate_report"].assert_called_once()
+
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    output_path = module_mocks["generate_report"].call_args.args[1]
+    template_dir = module_mocks["generate_report"].call_args.args[2]
+    assert report.meta.authorized_by == "Written authorization from Test User"
+    assert output_path == tmp_path / "example.com-exposure-report.pdf"
+    assert isinstance(template_dir, Path)
+    assert _module_statuses(report) == {
+        "crtsh": "success",
+        "dns_recon": "success",
+        "subfinder": "success",
+        "theharvester": "success",
+        "shodan": "success",
+        "hibp": "success",
+        "tech_fingerprint": "success",
+    }
+
+
+def test_explicit_template_dir_passed_to_generate_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    template_dir = tmp_path / "templates"
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+            "--template-dir",
+            str(template_dir),
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    assert module_mocks["generate_report"].call_args.args[2] == template_dir
+
+
+def test_dmarc_is_merged_before_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["check_dmarc"].return_value = "quarantine"
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert any(
+        finding.category == "dns"
+        and finding.title == "DMARC record for example.com"
+        and finding.evidence == "DMARC policy: quarantine"
+        for finding in report.findings
+    )
+
+
+def test_clean_empty_module_outputs_are_success(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["run_crtsh"].return_value = []
+    module_mocks["run_dns_recon"].return_value = {
+        "a": [],
+        "aaaa": [],
+        "mx": [],
+        "ns": [],
+        "txt": [],
+        "soa": None,
+        "spf": None,
+    }
+    module_mocks["check_dmarc"].return_value = None
+    module_mocks["run_subfinder"].return_value = []
+    module_mocks["run_theharvester"].return_value = {
+        "emails": ["alice@example.com"],
+        "hosts": [],
+        "ips": [],
+    }
+    module_mocks["run_shodan"].return_value = []
+    module_mocks["check_hibp_emails"].return_value = []
+    module_mocks["run_tech_fingerprint"].return_value = []
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report) == {
+        "crtsh": "success",
+        "dns_recon": "success",
+        "subfinder": "success",
+        "theharvester": "success",
+        "shodan": "success",
+        "hibp": "success",
+        "tech_fingerprint": "success",
+    }
+
+
+def test_shodan_skipped_without_cli_or_env_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(main.cli, _scan_args(tmp_path, "--hibp-api-key", "hibp-key"))
+
+    assert result.exit_code == 0
+    module_mocks["run_shodan"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["shodan"] == "skipped"
+    assert _module_errors(report)["shodan"] == "No Shodan API key"
+
+
+def test_shodan_runs_with_cli_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--shodan-api-key", "cli-shodan", "--hibp-api-key", "hibp-key"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_shodan"].assert_called_once_with("example.com", "cli-shodan")
+
+
+def test_cli_shodan_key_wins_over_env_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SHODAN_API_KEY", "env-shodan")
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--shodan-api-key", "cli-shodan", "--hibp-api-key", "hibp-key"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_shodan"].assert_called_once_with("example.com", "cli-shodan")
+
+
+def test_hibp_skipped_without_discovered_emails(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["run_theharvester"].return_value = {
+        "emails": [],
+        "hosts": ["portal.example.com"],
+        "ips": [],
+    }
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--shodan-api-key", "shodan-key", "--hibp-api-key", "hibp-key"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["check_hibp_emails"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["hibp"] == "skipped"
+    assert _module_errors(report)["hibp"] == "No discovered emails"
+
+
+def test_hibp_skipped_with_emails_but_no_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(main.cli, _scan_args(tmp_path, "--shodan-api-key", "shodan-key"))
+
+    assert result.exit_code == 0
+    module_mocks["check_hibp_emails"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["hibp"] == "skipped"
+    assert _module_errors(report)["hibp"] == "No HIBP API key"
+
+
+def test_hibp_runs_with_emails_and_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--shodan-api-key", "shodan-key", "--hibp-api-key", "hibp-key"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["check_hibp_emails"].assert_called_once_with(
+        ["alice@example.com"], "hibp-key"
+    )
+
+
+def test_module_exception_records_failed_status_and_continues(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["run_subfinder"].side_effect = RuntimeError("subfinder exploded")
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    module_mocks["run_tech_fingerprint"].assert_called_once_with(
+        "example.com",
+        ["portal.example.com"],
+    )
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["subfinder"] == "failed"
+    assert _module_errors(report)["subfinder"] == "subfinder exploded"
+
+
+def test_reporter_failure_exits_nonzero(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["generate_report"].side_effect = RuntimeError("PDF generation failed")
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)
+    assert str(result.exception) == "PDF generation failed"
