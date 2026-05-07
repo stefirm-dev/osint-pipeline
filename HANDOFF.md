@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 6B-1B evidence-quality patch.
+Current as of Phase 6B-2B outside-sandbox rerun.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+b82a522 docs: record Phase 6B live validation findings
 0540fb5 fix(cli): distinguish skipped and failed live modules
 5addad9 docs: refresh handoff after Phase 6A validation
 13af861 docs: record Phase 6A synthetic PDF validation
@@ -37,7 +38,7 @@ a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 - Do not run real OSINT modules or network checks without explicit approval.
 - Do not use real third-party domains without authorization.
 - Do not use API keys unless explicitly approved for the run.
-- Do not imply Phase 6B is fully complete or that a second live validation has happened.
+- Do not imply full external collector validation has happened.
 
 ## Current Phase State
 
@@ -50,7 +51,8 @@ a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 | Phase 6A synthetic/offline PDF validation | Complete, docs commit `13af861` |
 | Phase 6B-1 authorized live validation | Executed once against `uaic.ro`; execution succeeded but evidence quality failed |
 | Phase 6B-1B evidence-quality patch | Complete, implementation commit `0540fb5` |
-| Phase 6B second live validation | Not started; requires separate explicit approval |
+| Phase 6B-2B outside-sandbox rerun | Complete for CLI/reporting/status semantics |
+| Full external collector validation | Deferred until binaries/API policy are explicitly approved |
 
 ## Current Verified Baseline
 
@@ -148,7 +150,7 @@ Artifact ignore commit:
 
 ## Phase 6B Authorized Live Validation
 
-Status: partially complete, not fully complete.
+Status: complete for CLI/reporting/status semantics.
 
 Phase 6B-1 authorized live run:
 
@@ -184,18 +186,42 @@ Current Phase 6B status:
 
 - Phase 6B-1 live run executed.
 - Phase 6B-1B evidence-quality patch complete.
-- A second live validation has not been run.
-- Local DNS environment remains unresolved.
-- Phase 6B is not fully complete.
+- Phase 6B-2B outside-sandbox rerun executed.
+- Phase 6B is complete for CLI/reporting/status semantics.
+- Full external collector validation remains deferred until binaries/API policy are explicitly approved.
 
-Requirements before any second live validation:
+Phase 6B-2B outside-sandbox rerun:
 
-- Separate explicit approval from Stefan.
-- Confirmation of the target domain and authorization string.
-- Confirmation that Shodan/HIBP should remain skipped or explicit approval to use API keys.
-- Confirmation that generated artifacts under `output/` remain uncommitted unless explicitly requested.
+- Ran outside the restricted sandbox.
+- DNS worked outside the restricted sandbox.
+- Target: `uaic.ro`
+- API policy: Shodan/HIBP skipped; no API keys used.
+- Generated artifact: `output/live-validation-rerun/uaic.ro-exposure-report.pdf`
+- PDF size: `29K`
+- SHA-256: `8b1a8e8751f271bb8582c37710c9a12a916828f44e51ef3836899e1cb4783594`
+- Artifact ignored by git via `.gitignore:36:/output/*`
+- Final repo status after the run was clean.
+- Rerun evidence quality passed with coverage limits.
+- Report risk rating was INFO.
+- Findings were informational DNS/DMARC findings.
+- DMARC was detected as `p=none`, resolving the previous false HIGH missing-DMARC issue.
 
-Do not run `osint-recon scan` until these are provided.
+Phase 6B-2B module statuses:
+
+- `crtsh`: failed due upstream 502 from crt.sh.
+- `dns_recon`: success.
+- `subfinder`: skipped because binary missing.
+- `theharvester`: skipped because binary missing.
+- `shodan`: skipped because no key.
+- `hibp`: skipped because no discovered emails.
+- `tech_fingerprint`: skipped because ProjectDiscovery `httpx` binary missing.
+
+Deferred validation:
+
+- Full external collector validation requires explicit approval for installing/running external binaries and deciding API policy.
+- Shodan/HIBP remain skipped unless explicit API-key use is approved.
+
+Do not run another `osint-recon scan` without explicit approval.
 
 ## WeasyPrint macOS Environment Caveat
 
@@ -275,7 +301,7 @@ Notes:
 
 ## Deferred/Optional Work
 
-- Second Phase 6B live validation, only after explicit approval and preferably after local DNS is fixed.
+- Full external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
 - Real-tool sanity checks for modules whose external binaries/API keys were not available during earlier phases, only with explicit approval.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
@@ -295,6 +321,7 @@ Expected understanding:
 - Phase 6A synthetic/offline PDF validation is complete.
 - Phase 6B-1 live validation ran once against `uaic.ro`, but evidence quality failed.
 - Phase 6B-1B evidence-quality patch is complete in commit `0540fb5`.
-- A second live validation has not been run.
+- Phase 6B-2B outside-sandbox rerun passed for CLI/reporting/status semantics.
+- Full external collector validation remains deferred.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
