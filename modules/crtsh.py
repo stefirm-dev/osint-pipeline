@@ -27,6 +27,19 @@ def run_crtsh(domain: str, timeout: int = 30) -> list[str]:
         Returns an empty list on failure or if no certificates
         are found.
     """
+    try:
+        return run_crtsh_strict(domain, timeout)
+    except RuntimeError:
+        return []
+
+
+def run_crtsh_strict(domain: str, timeout: int = 30) -> list[str]:
+    """Query crt.sh and raise ``RuntimeError`` on operational failures.
+
+    This preserves ``run_crtsh`` as the public backward-compatible helper
+    that returns ``[]`` on failure, while allowing CLI orchestration to
+    distinguish failed collection from a clean empty result set.
+    """
     domain = domain.strip().lower()
     logger.info("Querying crt.sh for %s", domain)
 
@@ -42,18 +55,18 @@ def run_crtsh(domain: str, timeout: int = 30) -> list[str]:
         entries = response.json()
     except requests.Timeout:
         logger.warning("crt.sh request timed out for %s", domain)
-        return []
+        raise RuntimeError(f"crt.sh request timed out for {domain}") from None
     except requests.ConnectionError:
         logger.warning("crt.sh connection error for %s", domain)
-        return []
+        raise RuntimeError(f"crt.sh connection error for {domain}") from None
     except requests.HTTPError as exc:
         logger.warning(
             "crt.sh returned non-200 status for %s: %s", domain, exc
         )
-        return []
+        raise RuntimeError(f"crt.sh returned non-200 status for {domain}: {exc}") from exc
     except (ValueError, requests.JSONDecodeError):
         logger.warning("crt.sh returned invalid JSON for %s", domain)
-        return []
+        raise RuntimeError(f"crt.sh returned invalid JSON for {domain}") from None
 
     names: set[str] = set()
     for entry in entries:

@@ -232,3 +232,65 @@ def check_dmarc(domain: str) -> str | None:
     # No v=DMARC1 record found
     logger.info("No DMARC record found for %s", domain)
     return None
+
+
+def check_dmarc_strict(domain: str) -> str | None:
+    """Check DMARC and raise on resolver/system failures.
+
+    Returns a policy string for valid DMARC records, ``None`` for confirmed
+    absence or malformed policy records, and raises ``RuntimeError`` for
+    lookup failures where absence cannot be trusted.
+    """
+    domain = domain.strip().lower()
+    logger.info("Querying DMARC for %s", domain)
+
+    dmarc_domain = f"_dmarc.{domain}"
+    resolver = _make_resolver()
+
+    try:
+        answer = resolver.resolve(dmarc_domain, "TXT")
+    except dns.resolver.NXDOMAIN:
+        logger.info("No DMARC record for %s", domain)
+        return None
+    except dns.resolver.NoAnswer:
+        logger.info("No TXT records at %s", dmarc_domain)
+        return None
+    except dns.resolver.Timeout as exc:
+        logger.warning("DNS timeout querying DMARC for %s", domain)
+        raise RuntimeError(f"DNS timeout querying DMARC for {domain}") from exc
+    except dns.resolver.NoNameservers as exc:
+        logger.warning("No nameservers for %s", dmarc_domain)
+        raise RuntimeError(f"No nameservers for {dmarc_domain}") from exc
+    except dns.exception.DNSException as exc:
+        logger.warning("DNS error querying DMARC for %s: %s", domain, exc)
+        raise RuntimeError(f"DNS error querying DMARC for {domain}: {exc}") from exc
+
+    for rdata in answer:
+        record = str(rdata).strip('"')
+        if not record.startswith("v=DMARC1"):
+            continue
+
+        d: dict[str, str] = {}
+        for tag in record.split(";"):
+            if "=" not in tag:
+                continue
+            key, _, value = tag.partition("=")
+            d[key.strip().lower()] = value.strip()
+
+        policy = d.get("p")
+        if policy is None:
+            logger.warning("DMARC record for %s has no p= tag", domain)
+            return None
+
+        policy = policy.lower()
+        if policy in {"reject", "quarantine", "none"}:
+            logger.info("DMARC for %s: policy=%s", domain, policy)
+            return policy
+
+        logger.warning(
+            "DMARC for %s has unrecognized policy: p=%s", domain, policy
+        )
+        return None
+
+    logger.info("No DMARC record found for %s", domain)
+    return None

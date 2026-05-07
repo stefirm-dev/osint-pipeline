@@ -88,10 +88,14 @@ def module_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
             ]
         ),
         "generate_report": Mock(return_value=None),
+        "which": Mock(return_value="/usr/bin/mock-binary"),
     }
 
     for name, mock in mocks.items():
-        monkeypatch.setattr(main, name, mock)
+        if name == "which":
+            monkeypatch.setattr(main.shutil, "which", mock)
+        else:
+            monkeypatch.setattr(main, name, mock)
 
     return mocks
 
@@ -297,6 +301,178 @@ def test_clean_empty_module_outputs_are_success(
         "hibp": "success",
         "tech_fingerprint": "success",
     }
+
+
+def test_subfinder_binary_missing_is_skipped(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["which"].side_effect = (
+        lambda name: None if name == "subfinder" else f"/usr/bin/{name}"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_subfinder"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["subfinder"] == "skipped"
+    assert _module_errors(report)["subfinder"] == "subfinder binary not installed"
+
+
+def test_theharvester_binary_missing_is_skipped(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["which"].side_effect = (
+        lambda name: None if name == "theHarvester" else f"/usr/bin/{name}"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_theharvester"].assert_not_called()
+    module_mocks["check_hibp_emails"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["theharvester"] == "skipped"
+    assert _module_errors(report)["theharvester"] == "theHarvester binary not installed"
+    assert _module_statuses(report)["hibp"] == "skipped"
+    assert _module_errors(report)["hibp"] == "No discovered emails"
+
+
+def test_httpx_binary_missing_is_skipped(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["which"].side_effect = (
+        lambda name: None if name == "httpx" else f"/usr/bin/{name}"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_tech_fingerprint"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["tech_fingerprint"] == "skipped"
+    assert _module_errors(report)["tech_fingerprint"] == "httpx binary not installed"
+
+
+def test_crtsh_connection_error_records_failed_status(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["run_crtsh"].side_effect = RuntimeError(
+        "crt.sh connection error for example.com"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["crtsh"] == "failed"
+    assert _module_errors(report)["crtsh"] == "crt.sh connection error for example.com"
+    assert not any(finding.sources == ["crtsh"] for finding in report.findings)
+
+
+def test_confirmed_missing_dmarc_still_creates_high_finding(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["check_dmarc"].return_value = None
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    missing_dmarc = [
+        finding
+        for finding in report.findings
+        if finding.category == "email_security"
+    ]
+    assert len(missing_dmarc) == 1
+    assert missing_dmarc[0].severity == "HIGH"
+    assert _module_statuses(report)["dns_recon"] == "success"
+
+
+def test_dmarc_lookup_failure_does_not_create_missing_dmarc_finding(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["check_dmarc"].side_effect = RuntimeError(
+        "No nameservers for _dmarc.example.com"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    assert _module_statuses(report)["dns_recon"] == "failed"
+    assert _module_errors(report)["dns_recon"] == "No nameservers for _dmarc.example.com"
+    assert not any(
+        finding.category == "email_security"
+        and "Missing DMARC" in finding.title
+        for finding in report.findings
+    )
 
 
 def test_shodan_skipped_without_cli_or_env_key(

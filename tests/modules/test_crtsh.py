@@ -11,7 +11,7 @@ import pytest
 import requests
 import responses
 
-from modules.crtsh import run_crtsh
+from modules.crtsh import run_crtsh, run_crtsh_strict
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -200,6 +200,20 @@ def test_connection_error() -> None:
     result = run_crtsh(domain)
 
     assert result == []
+
+
+@responses.activate
+def test_strict_connection_error_raises() -> None:
+    """Strict helper raises so CLI orchestration can mark crt.sh failed."""
+    domain = "example.com"
+    responses.add(
+        responses.GET,
+        f"https://crt.sh/?q=%.{domain}&output=json",
+        body=requests.ConnectionError(),
+    )
+
+    with pytest.raises(RuntimeError, match="crt.sh connection error"):
+        run_crtsh_strict(domain)
 
 
 @responses.activate

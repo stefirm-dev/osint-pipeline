@@ -176,7 +176,8 @@ def _extract_dns_recon(value: Any, domain: str) -> list[dict[str, object]]:
 
     # DMARC
     dmarc = data.get("dmarc")
-    if dmarc is None:
+    dmarc_lookup_error = data.get("_dmarc_lookup_error")
+    if dmarc is None and not dmarc_lookup_error:
         findings.append(
             {
                 "category": "email_security",

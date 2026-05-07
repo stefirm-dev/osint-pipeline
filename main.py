@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import os
+import shutil
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -19,8 +20,9 @@ import click
 from core.aggregate import aggregate
 from core.models import ModuleStatus, ScanMetadata
 from core.score import score
-from modules.crtsh import run_crtsh
-from modules.dns_recon import check_dmarc, run_dns_recon
+from modules.crtsh import run_crtsh_strict as run_crtsh
+from modules.dns_recon import check_dmarc_strict as check_dmarc
+from modules.dns_recon import run_dns_recon
 from modules.hibp import check_hibp_emails
 from modules.shodan_recon import run_shodan
 from modules.subfinder import run_subfinder
@@ -72,6 +74,15 @@ def _skip_module(module_name: str, reason: str) -> ModuleStatus:
     )
 
 
+def _fail_module(module_name: str, error_message: str, duration_ms: int) -> ModuleStatus:
+    return ModuleStatus(
+        module_name=module_name,
+        status="failed",
+        error_message=error_message,
+        duration_ms=duration_ms,
+    )
+
+
 def _execute_module(
     module_name: str,
     neutral_output: Any,
@@ -84,12 +95,7 @@ def _execute_module(
     except Exception as exc:
         return (
             _neutral(neutral_output),
-            ModuleStatus(
-                module_name=module_name,
-                status="failed",
-                error_message=str(exc),
-                duration_ms=_duration_ms(start),
-            ),
+            _fail_module(module_name, str(exc), _duration_ms(start)),
         )
 
     return (
@@ -103,10 +109,51 @@ def _execute_module(
     )
 
 
-def _run_dns_with_dmarc(domain: str) -> dict[str, Any]:
-    dns_output = run_dns_recon(domain)
-    dns_output["dmarc"] = check_dmarc(domain)
-    return dns_output
+def _execute_binary_module(
+    module_name: str,
+    binary_name: str,
+    neutral_output: Any,
+    func: Callable[..., Any],
+    *args: Any,
+) -> tuple[Any, ModuleStatus]:
+    if shutil.which(binary_name) is None:
+        return (
+            _neutral(neutral_output),
+            _skip_module(module_name, f"{binary_name} binary not installed"),
+        )
+    return _execute_module(module_name, neutral_output, func, *args)
+
+
+def _execute_dns_module(domain: str) -> tuple[dict[str, Any], ModuleStatus]:
+    start = perf_counter()
+    try:
+        dns_output = run_dns_recon(domain)
+    except Exception as exc:
+        return (
+            _neutral(DNS_NEUTRAL),
+            _fail_module("dns_recon", str(exc), _duration_ms(start)),
+        )
+
+    try:
+        dns_output["dmarc"] = check_dmarc(domain)
+        dns_output["_dmarc_lookup_error"] = None
+    except Exception as exc:
+        dns_output["dmarc"] = None
+        dns_output["_dmarc_lookup_error"] = str(exc)
+        return (
+            dns_output,
+            _fail_module("dns_recon", str(exc), _duration_ms(start)),
+        )
+
+    return (
+        dns_output,
+        ModuleStatus(
+            module_name="dns_recon",
+            status="success",
+            error_message=None,
+            duration_ms=_duration_ms(start),
+        ),
+    )
 
 
 def _extract_subdomains(
@@ -216,15 +263,11 @@ def scan(
     module_outputs["crtsh"], status = _execute_module("crtsh", [], run_crtsh, domain)
     statuses.append(status)
 
-    module_outputs["dns_recon"], status = _execute_module(
-        "dns_recon",
-        DNS_NEUTRAL,
-        _run_dns_with_dmarc,
-        domain,
-    )
+    module_outputs["dns_recon"], status = _execute_dns_module(domain)
     statuses.append(status)
 
-    module_outputs["subfinder"], status = _execute_module(
+    module_outputs["subfinder"], status = _execute_binary_module(
+        "subfinder",
         "subfinder",
         [],
         run_subfinder,
@@ -232,8 +275,9 @@ def scan(
     )
     statuses.append(status)
 
-    module_outputs["theharvester"], status = _execute_module(
+    module_outputs["theharvester"], status = _execute_binary_module(
         "theharvester",
+        "theHarvester",
         THEHARVESTER_NEUTRAL,
         run_theharvester,
         domain,
@@ -276,8 +320,9 @@ def scan(
         module_outputs["subfinder"],
         module_outputs["theharvester"],
     )
-    module_outputs["tech_fingerprint"], status = _execute_module(
+    module_outputs["tech_fingerprint"], status = _execute_binary_module(
         "tech_fingerprint",
+        "httpx",
         [],
         run_tech_fingerprint,
         domain,

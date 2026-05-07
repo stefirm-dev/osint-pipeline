@@ -229,6 +229,32 @@ class TestAggregateEdgeCases:
         assert "Missing DMARC" in dmarc_findings[0].title
         assert "No DMARC" in dmarc_findings[0].evidence
 
+    def test_dmarc_lookup_error_does_not_create_missing_dmarc_finding(
+        self, meta: ScanMetadata
+    ):
+        outputs = {
+            "crtsh": [],
+            "dns_recon": {
+                "a": ["93.184.216.34"],
+                "aaaa": [],
+                "mx": [],
+                "ns": [],
+                "txt": [],
+                "soa": None,
+                "spf": None,
+                "dmarc": None,
+                "_dmarc_lookup_error": "No nameservers for _dmarc.example.com",
+            },
+            "subfinder": [],
+            "theharvester": {"emails": [], "hosts": [], "ips": []},
+            "shodan": [],
+            "hibp": [],
+            "tech_fingerprint": [],
+        }
+        report = aggregate(outputs, "example.com", meta)
+        dmarc_findings = [f for f in report.findings if f.category == "email_security"]
+        assert dmarc_findings == []
+
 
 def _find_by_asset(findings: list[Finding], asset: str) -> Finding | None:
     for f in findings:

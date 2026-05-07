@@ -13,7 +13,7 @@ import dns.exception
 import dns.resolver
 import pytest
 
-from modules.dns_recon import check_dmarc, run_dns_recon
+from modules.dns_recon import check_dmarc, check_dmarc_strict, run_dns_recon
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -282,6 +282,31 @@ def test_dmarc_no_record_nxdomain(
     assert not any(
         rec.levelno >= logging.WARNING for rec in caplog.records
     )
+
+
+@patch("modules.dns_recon._make_resolver")
+def test_dmarc_strict_no_record_nxdomain_returns_none(
+    make_resolver_mock: MagicMock,
+) -> None:
+    """Strict DMARC helper returns None for confirmed absence."""
+    r = MagicMock()
+    r.resolve.side_effect = dns.resolver.NXDOMAIN()
+    make_resolver_mock.return_value = r
+
+    assert check_dmarc_strict("example.com") is None
+
+
+@patch("modules.dns_recon._make_resolver")
+def test_dmarc_strict_no_nameservers_raises(
+    make_resolver_mock: MagicMock,
+) -> None:
+    """Strict DMARC helper raises when lookup failure means absence is unknown."""
+    r = MagicMock()
+    r.resolve.side_effect = dns.resolver.NoNameservers()
+    make_resolver_mock.return_value = r
+
+    with pytest.raises(RuntimeError, match="No nameservers"):
+        check_dmarc_strict("example.com")
 
 
 @patch("modules.dns_recon._make_resolver")
