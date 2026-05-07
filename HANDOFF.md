@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 6A completion.
+Current as of Phase 6B-1B evidence-quality patch.
 
 ## Project
 
@@ -16,19 +16,17 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 
 ## Recent Commits
 
-Verified with `git log --oneline -10` before this rewrite:
+Recent relevant commits:
 
 ```text
+0540fb5 fix(cli): distinguish skipped and failed live modules
+5addad9 docs: refresh handoff after Phase 6A validation
 13af861 docs: record Phase 6A synthetic PDF validation
 48d9c99 chore: ignore generated output artifacts
 a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 4d66258 feat(cli): orchestrate scan pipeline
 88a2788 docs: mark Phase 4 reporter complete (impl: 870e192)
 870e192 feat(reporting): implement Jinja2 + WeasyPrint PDF report generation
-803c1d0 docs: reconcile Phase 2 cleanup docs after Phase 3
-7a6d481 docs: mark Phase 3 aggregate + score complete (impl: a922d57)
-a922d57 feat(core): implement aggregate + score with tests
-7e47770 chore: end-of-Phase-2 cleanup batch
 ```
 
 ## Hard Controls
@@ -39,7 +37,7 @@ a922d57 feat(core): implement aggregate + score with tests
 - Do not run real OSINT modules or network checks without explicit approval.
 - Do not use real third-party domains without authorization.
 - Do not use API keys unless explicitly approved for the run.
-- Do not imply Phase 6B authorized live validation has happened. It has not.
+- Do not imply Phase 6B is fully complete or that a second live validation has happened.
 
 ## Current Phase State
 
@@ -50,7 +48,9 @@ a922d57 feat(core): implement aggregate + score with tests
 | Phase 4 reporter | Complete, implementation commit `870e192`; docs commit `88a2788` |
 | Phase 5 integration | Complete, implementation commit `4d66258`; docs commit `a928c51` |
 | Phase 6A synthetic/offline PDF validation | Complete, docs commit `13af861` |
-| Phase 6B authorized live validation | Not started; requires separate explicit approval |
+| Phase 6B-1 authorized live validation | Executed once against `uaic.ro`; execution succeeded but evidence quality failed |
+| Phase 6B-1B evidence-quality patch | Complete, implementation commit `0540fb5` |
+| Phase 6B second live validation | Not started; requires separate explicit approval |
 
 ## Current Verified Baseline
 
@@ -63,6 +63,15 @@ After Phase 5:
 - `pytest` total: 153 passed
 
 Phase 6A was a renderer validation only. It did not change the test count.
+
+After Phase 6B-1B evidence-quality patch:
+
+- `compileall main.py core modules reporting tests` OK
+- `ruff` clean
+- `mypy core reporting` clean
+- targeted pytest for CLI/aggregate/DNS/crt.sh: 63 passed
+- `pytest` total: 163 passed
+- Test count increased from 153 to 163.
 
 ## Phase 5 Integration Summary
 
@@ -139,14 +148,51 @@ Artifact ignore commit:
 
 ## Phase 6B Authorized Live Validation
 
-Status: not started.
+Status: partially complete, not fully complete.
 
-Requirements before any live validation:
+Phase 6B-1 authorized live run:
+
+- Target: `uaic.ro`
+- Run count: exactly one authorized live CLI scan
+- API policy: Shodan and HIBP were force-skipped by not passing CLI keys
+- Generated artifact: `output/live-validation/uaic.ro-exposure-report.pdf`
+- SHA-256: `af62f43bddb49f63e8a30ac718000eb38a6a58134d8dc5138c37e097d857b159`
+- Artifact ignored by git via `.gitignore:36:/output/*`
+- Final git status after the run was clean
+
+Phase 6B-1 result:
+
+- CLI execution succeeded and generated a PDF.
+- Evidence quality failed; do not treat the generated report as final validation evidence.
+- Local DNS/network resolver failed for `uaic.ro`.
+- Missing binary-backed modules were recorded as success.
+- crt.sh connection error was recorded as success.
+- DMARC lookup failure could become a false HIGH missing-DMARC finding.
+
+Phase 6B-1B implementation fix:
+
+- Commit: `0540fb5 fix(cli): distinguish skipped and failed live modules`
+- Missing local binaries are now skipped before module calls:
+  `subfinder`, `theHarvester`, and ProjectDiscovery `httpx`.
+- CLI orchestration now uses strict crt.sh behavior so connection/HTTP/JSON failures become failed `ModuleStatus` with neutral aggregate output.
+- CLI orchestration now uses strict DMARC lookup behavior so resolver failures become failed `dns_recon` status.
+- `aggregate()` suppresses missing-DMARC findings when `_dmarc_lookup_error` is present.
+- Confirmed missing DMARC may still produce a HIGH finding.
+- Clean empty successful module outputs remain success.
+
+Current Phase 6B status:
+
+- Phase 6B-1 live run executed.
+- Phase 6B-1B evidence-quality patch complete.
+- A second live validation has not been run.
+- Local DNS environment remains unresolved.
+- Phase 6B is not fully complete.
+
+Requirements before any second live validation:
 
 - Separate explicit approval from Stefan.
-- Owned/authorized target domain.
-- Exact `--authorized-by` string.
-- Decision on whether API-backed modules may use keys.
+- Confirmation of the target domain and authorization string.
+- Confirmation that Shodan/HIBP should remain skipped or explicit approval to use API keys.
 - Confirmation that generated artifacts under `output/` remain uncommitted unless explicitly requested.
 
 Do not run `osint-recon scan` until these are provided.
@@ -210,24 +256,26 @@ Notes:
 
 - `modules/shodan_recon.py` is intentionally named to avoid shadowing the `shodan` SDK.
 - `check_dmarc()` returns policy string values (`reject`, `quarantine`, `none`) or `None`.
+- CLI orchestration uses `check_dmarc_strict()` to distinguish confirmed absence from resolver failure.
 - `run_subfinder()` returns records with `{"host": "...", "source": "..."}`.
 - `run_theharvester()` returns fixed shape `{"emails": [], "hosts": [], "ips": []}` on failure.
 - `check_hibp_emails()` may return partial results for per-email failures.
 - `run_tech_fingerprint()` uses the ProjectDiscovery `httpx` CLI, not the Python `httpx` client.
+- CLI orchestration uses `run_crtsh_strict()` so crt.sh operational failures are failed status, not clean empty output.
 - `generate_report()` imports WeasyPrint lazily inside `_write_pdf()`.
 
 ## Current Test Inventory
 
-- 95 module tests for Phase 2 modules
-- 26 aggregate/score tests
+- 98 module tests for Phase 2 modules
+- 27 aggregate/score tests
 - 16 reporting tests
-- 13 CLI orchestration tests
+- 19 CLI orchestration tests
 - 3 smoke tests
-- 153 total tests after Phase 5
+- 163 total tests after Phase 6B-1B
 
 ## Deferred/Optional Work
 
-- Phase 6B authorized live validation, only after explicit approval.
+- Second Phase 6B live validation, only after explicit approval and preferably after local DNS is fixed.
 - Aesthetic polish for the PDF template.
 - Real-tool sanity checks for modules whose external binaries/API keys were not available during earlier phases, only with explicit approval.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
@@ -245,6 +293,8 @@ Continuing the DiogeNIS2 OSINT Pipeline on branch hermes-build. Read HANDOFF.md 
 Expected understanding:
 
 - Phase 6A synthetic/offline PDF validation is complete.
-- Phase 6B live validation is not started.
+- Phase 6B-1 live validation ran once against `uaic.ro`, but evidence quality failed.
+- Phase 6B-1B evidence-quality patch is complete in commit `0540fb5`.
+- A second live validation has not been run.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
