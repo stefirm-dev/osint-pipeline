@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 7C ProjectDiscovery httpx dependency validation.
+Current as of Phase 7D crt.sh successful-path validation.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+8451a3c docs: record Phase 7C httpx validation
 8d99a1a docs: record Phase 7B theHarvester validation
 427cbef fix(theharvester): remove unsupported source
 07ea973 docs: record Phase 7A subfinder validation
@@ -27,7 +28,6 @@ b82a522 docs: record Phase 6B live validation findings
 0540fb5 fix(cli): distinguish skipped and failed live modules
 5addad9 docs: refresh handoff after Phase 6A validation
 13af861 docs: record Phase 6A synthetic PDF validation
-48d9c99 chore: ignore generated output artifacts
 ```
 
 ## Hard Controls
@@ -55,7 +55,8 @@ b82a522 docs: record Phase 6B live validation findings
 | Phase 7A Subfinder dependency validation | Complete in isolation |
 | Phase 7B theHarvester dependency validation | Complete in isolation |
 | Phase 7C ProjectDiscovery httpx dependency validation | Complete in isolation |
-| Remaining external collector validation | Deferred until binaries/API policy are explicitly approved |
+| Phase 7D crt.sh successful-path validation | Complete in isolation with coverage limits |
+| API-backed collector validation | Deferred until API policy is explicitly approved |
 
 ## Current Verified Baseline
 
@@ -399,6 +400,70 @@ Controlled module-only validation:
   - `www.uaic.ro` returned `status_code 302` with `Apache HTTP Server:2.4.26` / `SUSE`.
 - Repo remained clean after validation.
 
+## Phase 7D crt.sh Successful-Path Validation
+
+Status: complete in isolation with coverage limits.
+
+Scope:
+
+- Phase 7D crt.sh successful-path validation is complete in isolation with coverage limits.
+- Phase 7 is not fully complete while API-backed collectors remain deferred/not validated.
+- crt.sh upstream reliability remains a known concern.
+- No implementation change was made in Phase 7D.
+
+Controlled module-only validation:
+
+- Authorized target: `uaic.ro`.
+- Authorization basis: Stefan previously confirmed authorization from the university Server Admin for passive OSINT external exposure validation for `uaic.ro`.
+- No full CLI scan was run.
+- No Subfinder/theHarvester/httpx/Shodan/HIBP modules were run.
+- No API keys were used.
+- No PDF/report was generated.
+- Repo remained clean after validation.
+
+Phase 7D-1 evidence:
+
+- `run_crtsh_strict("uaic.ro", timeout=30)` timed out.
+- It raised `RuntimeError`.
+- Exception message:
+
+```text
+crt.sh request timed out for uaic.ro
+```
+
+- Separate `run_crtsh("uaic.ro", timeout=30)` returned without exception.
+- The backward-compatible wrapper returned `list` with `802` records.
+- Because `run_crtsh()` delegates to `run_crtsh_strict()` and catches `RuntimeError`, this showed live successful parsing could work, but quality metrics were not captured on that successful call.
+
+Phase 7D-1B evidence:
+
+- `run_crtsh("uaic.ro", timeout=60)` hit upstream `502`.
+- It returned `[]` as designed.
+- Error text:
+
+```text
+crt.sh returned non-200 status for uaic.ro: 502 Server Error: Bad Gateway for url: https://crt.sh/?q=%25.uaic.ro&output=json
+```
+
+- One strict retry, `run_crtsh_strict("uaic.ro", timeout=60)`, succeeded.
+- Strict retry result:
+  - `strict_result_type list`
+  - `strict_record_count 802`
+  - `strict_duplicate_count 0`
+  - `strict_sorted_ok True`
+
+Coverage limits:
+
+- Successful strict run did not capture:
+  - `bad_type_count`
+  - `wildcard_residue_count`
+  - `out_of_scope_count`
+  - first/last sample entries
+- Existing mocked tests cover bad type absence by expected parser output shape, wildcard normalization, out-of-scope filtering, multiline `name_value`, deduplication, sorting, and operational failure behavior.
+- Live evidence confirms valid JSON parsing, list return shape, deduplication, and sorting.
+- Upstream crt.sh appears intermittent based on timeout and 502 across approved calls.
+- Retry/backoff/fallback may be considered later, but no implementation change was made in Phase 7D.
+
 ## WeasyPrint macOS Environment Caveat
 
 Homebrew native libraries are installed, but WeasyPrint does not import in this local environment unless Homebrew libraries are exposed to the dynamic loader.
@@ -479,7 +544,8 @@ Notes:
 
 - Remaining external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
-- Real-tool sanity checks for remaining collectors/API-backed validations, including Shodan and HIBP, only with explicit approval.
+- API-backed validation for Shodan and HIBP only with explicit approval.
+- Retry/backoff/fallback strategy for crt.sh if upstream intermittency keeps affecting future validation or reporting.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
@@ -501,7 +567,8 @@ Expected understanding:
 - Phase 7A Subfinder complete in isolation.
 - Phase 7B theHarvester complete in isolation.
 - Phase 7C ProjectDiscovery httpx complete in isolation.
-- Phase 7 is not complete.
-- Remaining external collector validation remains deferred.
+- Phase 7D crt.sh successful-path validation is complete in isolation with coverage limits.
+- Phase 7 is not fully complete while API-backed collectors remain deferred/not validated.
+- crt.sh upstream reliability remains a known concern.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
