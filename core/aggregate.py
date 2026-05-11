@@ -1,9 +1,9 @@
 """Aggregate raw module outputs into a unified ScanReport.
 
 Translates the seven reconnaissance module return values into a
-ScanReport populated with Finding objects and ModuleStatus entries.
-Cross-module deduplication merges findings with the same
-``(category, affected_asset)`` tuple.
+ScanReport populated with true Finding objects, asset inventory, and
+ModuleStatus entries. Cross-module deduplication merges findings with
+the same ``(category, affected_asset)`` tuple.
 """
 
 from __future__ import annotations
@@ -11,7 +11,21 @@ from __future__ import annotations
 import logging
 from typing import Any, cast
 
-from core.models import Finding, ModuleStatus, ScanMetadata, ScanReport
+from core.models import (
+    CertificateInventoryItem,
+    EmailInventoryItem,
+    EvidenceItem,
+    Finding,
+    ModuleStatus,
+    ScanInventory,
+    ScanMetadata,
+    ScanReport,
+    ScanSummary,
+    ServiceInventoryItem,
+    Severity,
+    SubdomainInventoryItem,
+    TechnologyInventoryItem,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +33,50 @@ EXPECTED_MODULES = frozenset(
     ["crtsh", "dns_recon", "subfinder", "theharvester", "shodan", "hibp", "tech_fingerprint"]
 )
 SKIP_DNS_KEYS = frozenset(["spf"])
+RISKY_SERVICE_PORTS = frozenset(
+    {
+        21,
+        23,
+        25,
+        110,
+        143,
+        389,
+        445,
+        1433,
+        1521,
+        2049,
+        2375,
+        2376,
+        3306,
+        3389,
+        5432,
+        5900,
+        6379,
+        9200,
+        9300,
+        11211,
+        27017,
+    }
+)
+HIGH_RISKY_SERVICE_PORTS = frozenset(
+    {
+        23,
+        445,
+        1433,
+        1521,
+        2375,
+        2376,
+        3306,
+        3389,
+        5432,
+        5900,
+        6379,
+        9200,
+        9300,
+        11211,
+        27017,
+    }
+)
 
 
 def aggregate(
@@ -40,12 +98,14 @@ def aggregate(
     logger.info("Aggregating module outputs for %s", domain)
 
     raw_findings: list[dict[str, object]] = []
+    inventory = ScanInventory()
 
     for mod_name, mod_value in module_outputs.items():
         if mod_name not in EXPECTED_MODULES:
             logger.warning("Unknown module key in aggregate: %s", mod_name)
             continue
         raw_findings.extend(_extract(mod_name, mod_value, domain))
+        _merge_inventory(inventory, _extract_inventory(mod_name, mod_value, domain))
 
     # Dedup by (category, affected_asset)
     deduped: dict[tuple[str, str], dict[str, object]] = {}
@@ -73,7 +133,7 @@ def aggregate(
                 id=f"FIND-{i:03d}",
                 category=str(f_dict["category"]),
                 title=str(f_dict["title"]),
-                severity="INFO",  # placeholder — score() overwrites
+                severity=cast("Severity", str(f_dict.get("severity", "INFO"))),
                 sources=cast("list[str]", f_dict["sources"]),
                 affected_asset=str(f_dict["affected_asset"]),
                 evidence=str(f_dict["evidence"]),
@@ -119,7 +179,13 @@ def aggregate(
         sum(1 for m in module_status if m.status == "success"),
         domain,
     )
-    return ScanReport(meta=meta, findings=findings, module_status=module_status)
+    return ScanReport(
+        meta=meta,
+        findings=findings,
+        summary=_build_summary(findings, inventory),
+        module_status=module_status,
+        inventory=inventory,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -147,27 +213,28 @@ def _extract(mod_name: str, value: Any, domain: str) -> list[dict[str, object]]:
         return []
 
 
-def _extract_crtsh(value: Any, domain: str) -> list[dict[str, object]]:
-    hostnames: list[str] = value if isinstance(value, list) else []
-    findings: list[dict[str, object]] = []
-    for host in hostnames:
-        if not isinstance(host, str):
-            continue
-        host = host.strip().lower()
-        if not host:
-            continue
-        findings.append(
-            {
-                "category": "certificate",
-                "title": f"Certificate Transparency entry for {host}",
-                "severity": "INFO",
-                "sources": ["crtsh"],
-                "affected_asset": host,
-                "evidence": f"Found in Certificate Transparency logs via crt.sh: {host}",
-                "recommendation": "",
-            }
+def _extract_inventory(mod_name: str, value: Any, domain: str) -> ScanInventory:
+    """Dispatch to the appropriate per-module inventory extractor."""
+    extractors = {
+        "crtsh": _inventory_crtsh,
+        "dns_recon": _inventory_empty,
+        "subfinder": _inventory_subfinder,
+        "theharvester": _inventory_theharvester,
+        "shodan": _inventory_shodan,
+        "hibp": _inventory_empty,
+        "tech_fingerprint": _inventory_tech_fingerprint,
+    }
+    try:
+        return extractors[mod_name](value, domain)
+    except Exception:
+        logger.warning(
+            "Unexpected error extracting inventory from %s", mod_name, exc_info=True
         )
-    return findings
+        return ScanInventory()
+
+
+def _extract_crtsh(value: Any, domain: str) -> list[dict[str, object]]:
+    return []
 
 
 def _extract_dns_recon(value: Any, domain: str) -> list[dict[str, object]]:
@@ -242,113 +309,47 @@ def _extract_dns_recon(value: Any, domain: str) -> list[dict[str, object]]:
 
 
 def _extract_subfinder(value: Any, domain: str) -> list[dict[str, object]]:
-    data: list[dict[str, str]] = value if isinstance(value, list) else []
-    findings: list[dict[str, object]] = []
-    seen: set[str] = set()
-    for entry in data:
-        if not isinstance(entry, dict):
-            continue
-        host = entry.get("host", "").strip().lower()
-        if not host or host in seen:
-            continue
-        seen.add(host)
-        source = entry.get("source", "subfinder")
-        findings.append(
-            {
-                "category": "subdomain",
-                "title": f"Subdomain discovered: {host}",
-                "severity": "INFO",
-                "sources": ["subfinder"],
-                "affected_asset": host,
-                "evidence": f"Discovered via {source} subdomain enumeration",
-                "recommendation": "",
-            }
-        )
-    return findings
+    return []
 
 
 def _extract_theharvester(value: Any, domain: str) -> list[dict[str, object]]:
-    data: dict[str, list[str]] = value if isinstance(value, dict) else {}
-    findings: list[dict[str, object]] = []
-
-    for email in data.get("emails", []) or []:
-        email = email.strip().lower()
-        if not email:
-            continue
-        findings.append(
-            {
-                "category": "email",
-                "title": f"Email address exposed: {email}",
-                "severity": "INFO",
-                "sources": ["theharvester"],
-                "affected_asset": email,
-                "evidence": "Harvested from public sources via theHarvester",
-                "recommendation": "",
-            }
-        )
-
-    for host in data.get("hosts", []) or []:
-        host = host.strip().lower()
-        if not host:
-            continue
-        findings.append(
-            {
-                "category": "subdomain",
-                "title": f"Subdomain discovered: {host}",
-                "severity": "INFO",
-                "sources": ["theharvester"],
-                "affected_asset": host,
-                "evidence": "Discovered via theHarvester host enumeration",
-                "recommendation": "",
-            }
-        )
-
-    for ip in data.get("ips", []) or []:
-        ip = ip.strip()
-        if not ip:
-            continue
-        findings.append(
-            {
-                "category": "ip",
-                "title": f"IP address discovered: {ip}",
-                "severity": "INFO",
-                "sources": ["theharvester"],
-                "affected_asset": ip,
-                "evidence": f"IP address {ip} discovered via theHarvester",
-                "recommendation": "",
-            }
-        )
-
-    return findings
+    return []
 
 
 def _extract_shodan(value: Any, domain: str) -> list[dict[str, object]]:
     data: list[dict[str, Any]] = value if isinstance(value, list) else []
     findings: list[dict[str, object]] = []
-    seen: set[tuple[str, int]] = set()
+    seen: set[tuple[str, int, str]] = set()
     for entry in data:
         if not isinstance(entry, dict):
             continue
         ip = str(entry.get("ip", "")).strip()
-        port = entry.get("port", 0)
-        transport = entry.get("transport", "tcp")
+        port = _port_number(entry.get("port"))
+        transport = str(entry.get("transport") or "tcp")
         product = entry.get("product") or ""
         version = entry.get("version") or ""
-        key = (ip, port)
-        if not ip or not port or key in seen:
+        vulns = _string_list(entry.get("vulns"))
+        key = (ip, port or 0, transport)
+        if not ip or port is None or key in seen:
             continue
         seen.add(key)
+        if not vulns and port not in RISKY_SERVICE_PORTS:
+            continue
+        severity = "HIGH" if vulns or port in HIGH_RISKY_SERVICE_PORTS else "MEDIUM"
+        evidence = (
+            f"Port {port}/{transport} ({product} {version})"
+            f" detected via Shodan on {ip}"
+        )
+        if vulns:
+            evidence += f"; vulnerabilities: {', '.join(vulns[:10])}"
         findings.append(
             {
                 "category": "exposed_service",
                 "title": f"Open port {port}/{transport} on {ip}",
-                "severity": "INFO",
+                "severity": severity,
                 "sources": ["shodan"],
                 "affected_asset": f"{ip}:{port}",
-                "evidence": (
-                    f"Port {port}/{transport} ({product} {version})"
-                    f" detected via Shodan on {ip}"
-                ),
+                "evidence": evidence,
                 "recommendation": "",
             }
         )
@@ -385,29 +386,303 @@ def _extract_hibp(value: Any, domain: str) -> list[dict[str, object]]:
 
 
 def _extract_tech_fingerprint(value: Any, domain: str) -> list[dict[str, object]]:
-    data: list[dict[str, Any]] = value if isinstance(value, list) else []
-    findings: list[dict[str, object]] = []
+    return []
+
+
+# ---------------------------------------------------------------------------
+# Per-module inventory extractors and merge helpers
+# ---------------------------------------------------------------------------
+
+
+def _inventory_empty(value: Any, domain: str) -> ScanInventory:
+    return ScanInventory()
+
+
+def _inventory_crtsh(value: Any, domain: str) -> ScanInventory:
+    hostnames: list[str] = value if isinstance(value, list) else []
+    inventory = ScanInventory()
+    for host_value in hostnames:
+        if not isinstance(host_value, str):
+            continue
+        host = host_value.strip().lower()
+        if not host:
+            continue
+        _add_certificate(inventory, host, ["crtsh"])
+        if not host.startswith("*."):
+            _add_subdomain(inventory, host, ["crtsh"])
+    return inventory
+
+
+def _inventory_subfinder(value: Any, domain: str) -> ScanInventory:
+    data: list[dict[str, str]] = value if isinstance(value, list) else []
+    inventory = ScanInventory()
     for entry in data:
         if not isinstance(entry, dict):
             continue
         host = str(entry.get("host", "")).strip().lower()
         if not host:
             continue
-        tech = entry.get("tech") or []
-        server = entry.get("server") or ""
-        tech_str = ", ".join(tech)
-        evidence = f"Technologies detected: {tech_str}"
-        if server:
-            evidence += f"; server: {server}"
-        findings.append(
-            {
-                "category": "technology",
-                "title": f"Technology fingerprint for {host}",
-                "severity": "INFO",
-                "sources": ["tech_fingerprint"],
-                "affected_asset": host,
-                "evidence": evidence,
-                "recommendation": "",
-            }
+        source = str(entry.get("source") or "").strip()
+        notes = f"Provider source: {source}" if source else None
+        _add_subdomain(inventory, host, ["subfinder"], notes=notes)
+    return inventory
+
+
+def _inventory_theharvester(value: Any, domain: str) -> ScanInventory:
+    data: dict[str, list[str]] = value if isinstance(value, dict) else {}
+    inventory = ScanInventory()
+
+    for email_value in data.get("emails", []) or []:
+        email = str(email_value).strip().lower()
+        if email:
+            _add_email(inventory, email, ["theharvester"])
+
+    for host_value in data.get("hosts", []) or []:
+        host = str(host_value).strip().lower()
+        if host:
+            _add_subdomain(inventory, host, ["theharvester"])
+
+    for ip_value in data.get("ips", []) or []:
+        ip = str(ip_value).strip()
+        if ip:
+            _add_evidence(
+                inventory,
+                EvidenceItem(
+                    source="theharvester",
+                    kind="ip",
+                    value=ip,
+                    asset=ip,
+                    notes="IP address discovered via theHarvester",
+                ),
+            )
+
+    return inventory
+
+
+def _inventory_shodan(value: Any, domain: str) -> ScanInventory:
+    data: list[dict[str, Any]] = value if isinstance(value, list) else []
+    inventory = ScanInventory()
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        port = _port_number(entry.get("port"))
+        if port is None:
+            continue
+        ip = str(entry.get("ip") or "").strip() or None
+        hostnames = _string_list(entry.get("hostnames"))
+        host = sorted(hostnames)[0] if hostnames else None
+        transport = str(entry.get("transport") or "tcp")
+        item = ServiceInventoryItem(
+            host=host,
+            ip=ip,
+            port=port,
+            transport=transport,
+            product=entry.get("product"),
+            version=entry.get("version"),
+            sources=["shodan"],
+            vulns=_string_list(entry.get("vulns")),
+            timestamp=entry.get("timestamp"),
         )
-    return findings
+        _add_service(inventory, item)
+    return inventory
+
+
+def _inventory_tech_fingerprint(value: Any, domain: str) -> ScanInventory:
+    data: list[dict[str, Any]] = value if isinstance(value, list) else []
+    inventory = ScanInventory()
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        host = str(entry.get("host", "")).strip().lower()
+        if not host:
+            continue
+        _add_technology(
+            inventory,
+            TechnologyInventoryItem(
+                host=host,
+                technologies=_string_list(entry.get("tech")),
+                status_code=entry.get("status_code"),
+                title=entry.get("title"),
+                server=entry.get("server"),
+                sources=["tech_fingerprint"],
+            ),
+        )
+    return inventory
+
+
+def _merge_inventory(target: ScanInventory, source: ScanInventory) -> None:
+    for subdomain in source.subdomains:
+        _add_subdomain(target, subdomain.host, subdomain.sources, notes=subdomain.notes)
+    for certificate in source.certificates:
+        _add_certificate(
+            target, certificate.name, certificate.sources, notes=certificate.notes
+        )
+    for service in source.services:
+        _add_service(target, service)
+    for technology in source.technologies:
+        _add_technology(target, technology)
+    for email in source.emails:
+        _add_email(target, email.email, email.sources, notes=email.notes)
+    for evidence in source.evidence:
+        _add_evidence(target, evidence)
+    _sort_inventory(target)
+
+
+def _add_subdomain(
+    inventory: ScanInventory, host: str, sources: list[str], notes: str | None = None
+) -> None:
+    normalized = host.strip().lower()
+    if not normalized:
+        return
+    for item in inventory.subdomains:
+        if item.host == normalized:
+            item.sources = _merged_sources(item.sources, sources)
+            item.notes = _merged_notes(item.notes, notes)
+            return
+    inventory.subdomains.append(
+        SubdomainInventoryItem(host=normalized, sources=_merged_sources([], sources), notes=notes)
+    )
+
+
+def _add_certificate(
+    inventory: ScanInventory, name: str, sources: list[str], notes: str | None = None
+) -> None:
+    normalized = name.strip().lower()
+    if not normalized:
+        return
+    for item in inventory.certificates:
+        if item.name == normalized:
+            item.sources = _merged_sources(item.sources, sources)
+            item.notes = _merged_notes(item.notes, notes)
+            return
+    inventory.certificates.append(
+        CertificateInventoryItem(name=normalized, sources=_merged_sources([], sources), notes=notes)
+    )
+
+
+def _add_service(inventory: ScanInventory, service: ServiceInventoryItem) -> None:
+    key = _service_key(service)
+    for item in inventory.services:
+        if _service_key(item) == key:
+            item.sources = _merged_sources(item.sources, service.sources)
+            item.vulns = _merged_sources(item.vulns, service.vulns)
+            item.product = item.product or service.product
+            item.version = item.version or service.version
+            item.timestamp = item.timestamp or service.timestamp
+            return
+    inventory.services.append(service)
+
+
+def _add_technology(inventory: ScanInventory, technology: TechnologyInventoryItem) -> None:
+    for item in inventory.technologies:
+        if item.host == technology.host:
+            item.sources = _merged_sources(item.sources, technology.sources)
+            item.technologies = _merged_sources(item.technologies, technology.technologies)
+            item.status_code = item.status_code or technology.status_code
+            item.title = item.title or technology.title
+            item.server = item.server or technology.server
+            return
+    inventory.technologies.append(technology)
+
+
+def _add_email(
+    inventory: ScanInventory, email: str, sources: list[str], notes: str | None = None
+) -> None:
+    normalized = email.strip().lower()
+    if not normalized:
+        return
+    for item in inventory.emails:
+        if item.email == normalized:
+            item.sources = _merged_sources(item.sources, sources)
+            item.notes = _merged_notes(item.notes, notes)
+            return
+    inventory.emails.append(
+        EmailInventoryItem(email=normalized, sources=_merged_sources([], sources), notes=notes)
+    )
+
+
+def _add_evidence(inventory: ScanInventory, evidence: EvidenceItem) -> None:
+    key = (evidence.source, evidence.kind, evidence.value, evidence.asset)
+    for item in inventory.evidence:
+        if (item.source, item.kind, item.value, item.asset) == key:
+            item.notes = _merged_notes(item.notes, evidence.notes)
+            return
+    inventory.evidence.append(evidence)
+
+
+def _sort_inventory(inventory: ScanInventory) -> None:
+    inventory.subdomains.sort(key=lambda item: item.host)
+    inventory.certificates.sort(key=lambda item: item.name)
+    inventory.services.sort(key=_service_key)
+    inventory.technologies.sort(key=lambda item: item.host)
+    inventory.emails.sort(key=lambda item: item.email)
+    inventory.evidence.sort(
+        key=lambda item: (item.source, item.kind, item.value, item.asset or "")
+    )
+
+
+def _service_key(service: ServiceInventoryItem) -> tuple[str, str, int, str]:
+    return (
+        service.ip or "",
+        service.host or "",
+        service.port,
+        service.transport or "",
+    )
+
+
+def _merged_sources(existing: list[str], incoming: list[str]) -> list[str]:
+    return sorted({source for source in [*existing, *incoming] if source})
+
+
+def _merged_notes(existing: str | None, incoming: str | None) -> str | None:
+    if not existing:
+        return incoming
+    if not incoming or incoming in existing:
+        return existing
+    return f"{existing}; {incoming}"
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return sorted(str(item).strip() for item in value if str(item).strip())
+
+
+def _port_number(value: Any) -> int | None:
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        return None
+    if port < 1 or port > 65535:
+        return None
+    return port
+
+
+def _build_summary(findings: list[Finding], inventory: ScanInventory) -> ScanSummary:
+    counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    leaked_credentials = 0
+
+    for finding in findings:
+        if finding.severity in counts:
+            counts[finding.severity] += 1
+        if finding.category == "credential_leak":
+            leaked_credentials += 1
+
+    return ScanSummary(
+        total_findings=len(findings),
+        critical=counts["CRITICAL"],
+        high=counts["HIGH"],
+        medium=counts["MEDIUM"],
+        low=counts["LOW"],
+        info=counts["INFO"],
+        subdomains_found=len(inventory.subdomains),
+        emails_found=len(inventory.emails),
+        leaked_credentials=leaked_credentials,
+        open_ports=len(inventory.services),
+        inventory_subdomain_count=len(inventory.subdomains),
+        inventory_certificate_count=len(inventory.certificates),
+        inventory_service_count=len(inventory.services),
+        inventory_technology_count=len(inventory.technologies),
+        inventory_email_count=len(inventory.emails),
+        inventory_evidence_count=len(inventory.evidence),
+    )
