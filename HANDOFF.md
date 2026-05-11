@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 7A Subfinder dependency validation.
+Current as of Phase 7B theHarvester dependency validation.
 
 ## Project
 
@@ -19,6 +19,8 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+427cbef fix(theharvester): remove unsupported source
+07ea973 docs: record Phase 7A subfinder validation
 5b0645d docs: record Phase 6B rerun validation
 b82a522 docs: record Phase 6B live validation findings
 0540fb5 fix(cli): distinguish skipped and failed live modules
@@ -26,9 +28,6 @@ b82a522 docs: record Phase 6B live validation findings
 13af861 docs: record Phase 6A synthetic PDF validation
 48d9c99 chore: ignore generated output artifacts
 a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
-4d66258 feat(cli): orchestrate scan pipeline
-88a2788 docs: mark Phase 4 reporter complete (impl: 870e192)
-870e192 feat(reporting): implement Jinja2 + WeasyPrint PDF report generation
 ```
 
 ## Hard Controls
@@ -52,8 +51,9 @@ a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 | Phase 6A synthetic/offline PDF validation | Complete, docs commit `13af861` |
 | Phase 6B-1 authorized live validation | Executed once against `uaic.ro`; execution succeeded but evidence quality failed |
 | Phase 6B-1B evidence-quality patch | Complete, implementation commit `0540fb5` |
-| Phase 6B-2B outside-sandbox rerun | Complete for CLI/reporting/status semantics |
-| Phase 7A Subfinder dependency validation | Complete, isolated Subfinder-only validation |
+| Phase 6B-2B outside-sandbox rerun | Phase 6B complete for CLI/reporting/status semantics |
+| Phase 7A Subfinder dependency validation | Complete in isolation |
+| Phase 7B theHarvester dependency validation | Complete in isolation |
 | Remaining external collector validation | Deferred until binaries/API policy are explicitly approved |
 
 ## Current Verified Baseline
@@ -227,7 +227,7 @@ Do not run another `osint-recon scan` without explicit approval.
 
 ## Phase 7A Subfinder Dependency Validation
 
-Status: complete.
+Status: complete in isolation.
 
 Scope:
 
@@ -267,6 +267,89 @@ Result-shape sanity check:
 - Top sources:
   - `submd`: 3379
   - `thc`: 471
+
+## Phase 7B theHarvester Dependency Validation
+
+Status: complete in isolation.
+
+Scope:
+
+- Phase 7B validates theHarvester only, in isolation.
+- Phase 7A and Phase 7B are complete in isolation.
+- This does not complete full Phase 7.
+- This does not validate all external collectors.
+- Remaining external collectors are still deferred.
+
+Installation/bootstrap:
+
+- theHarvester installed via Homebrew.
+- Homebrew installed theHarvester `4.10.1`.
+- Binary paths:
+  - `/opt/homebrew/bin/theHarvester`
+  - `/opt/homebrew/bin/theharvester`
+- Project wrapper expects `theHarvester`, and that binary exists.
+- Local bootstrap files/directories created outside the repo:
+  - `$HOME/.theHarvester/`
+  - `$HOME/.theHarvester/proxies.yaml`
+  - `$HOME/.local/share/theHarvester/`
+- Minimal `$HOME/.theHarvester/proxies.yaml` contents:
+
+```yaml
+http:
+socks5:
+```
+
+- No API keys were configured.
+- Help output rendered after bootstrap and confirmed wrapper flags:
+  - `-d` / `--domain`
+  - `-b` / `--source`
+  - `-f` / `--filename`
+- `theHarvester --version` is not a standalone version flag in this build, but the help banner showed `theHarvester 4.10.1`.
+
+Compatibility fix:
+
+- Initial wrapper-equivalent command failed because source `bing` is unsupported in theHarvester 4.10.1:
+
+```text
+The following engines are not supported: {'bing'}
+
+[!] Invalid source.
+```
+
+- Fix commit: `427cbef fix(theharvester): remove unsupported source`
+- Current wrapper source list:
+
+```text
+crtsh,duckduckgo,hackertarget,dnsdumpster,otx
+```
+
+Controlled project-wrapper validation:
+
+- Authorized target: `uaic.ro`.
+- Wrapper call: `modules.theharvester.run_theharvester("uaic.ro", timeout=300)`.
+- Passive theHarvester-only validation.
+- No full CLI scan.
+- No report generation.
+- No Shodan/HIBP/API keys.
+- Result after fix returned cleanly:
+  - `result_keys=['emails', 'hosts', 'ips']`
+  - `email_count=0`
+  - `host_count=856`
+  - `ip_count=514`
+
+Result-shape and scope sanity rerun:
+
+- `bad_keys_count=0`
+- `bad_email_type_count=0`
+- `bad_host_type_count=0`
+- `bad_ip_type_count=0`
+- `out_of_scope_host_count=0`
+- `out_of_scope_email_count=0`
+- `email_count=0`
+- `host_count=518`
+- `ip_count=514`
+- Live source variability explains the host count difference between controlled runs.
+- Repo remained clean after commit.
 
 ## WeasyPrint macOS Environment Caveat
 
@@ -348,7 +431,7 @@ Notes:
 
 - Remaining external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
-- Real-tool sanity checks for theHarvester, ProjectDiscovery `httpx`, Shodan, and HIBP only with explicit approval.
+- Real-tool sanity checks for remaining collectors, including ProjectDiscovery `httpx`, Shodan, and HIBP, only with explicit approval.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
@@ -366,8 +449,9 @@ Expected understanding:
 - Phase 6A synthetic/offline PDF validation is complete.
 - Phase 6B-1 live validation ran once against `uaic.ro`, but evidence quality failed.
 - Phase 6B-1B evidence-quality patch is complete in commit `0540fb5`.
-- Phase 6B-2B outside-sandbox rerun passed for CLI/reporting/status semantics.
-- Phase 7A Subfinder dependency validation is complete in isolation.
+- Phase 6B is complete for CLI/reporting/status semantics.
+- Phase 7A Subfinder complete in isolation.
+- Phase 7B theHarvester complete in isolation.
 - Remaining external collector validation remains deferred.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
