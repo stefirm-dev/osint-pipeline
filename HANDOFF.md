@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 7E Shodan module-only API validation.
+Current as of Phase 8A full CLI MVP validation.
 
 ## Project
 
@@ -19,6 +19,8 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+7dc8bf8 fix(core): allow four digit finding ids
+da19193 docs: record Phase 7E shodan validation
 984d89c docs: record Phase 7D crtsh validation
 8451a3c docs: record Phase 7C httpx validation
 8d99a1a docs: record Phase 7B theHarvester validation
@@ -26,8 +28,6 @@ Recent relevant commits:
 07ea973 docs: record Phase 7A subfinder validation
 5b0645d docs: record Phase 6B rerun validation
 b82a522 docs: record Phase 6B live validation findings
-0540fb5 fix(cli): distinguish skipped and failed live modules
-5addad9 docs: refresh handoff after Phase 6A validation
 ```
 
 ## Hard Controls
@@ -57,6 +57,7 @@ b82a522 docs: record Phase 6B live validation findings
 | Phase 7C ProjectDiscovery httpx dependency validation | Complete in isolation |
 | Phase 7D crt.sh successful-path validation | Complete in isolation with coverage limits |
 | Phase 7E Shodan module-only API validation | Complete in isolation |
+| Phase 8A full CLI MVP validation | Passed with limits after Finding ID overflow fix |
 | HIBP validation | Deferred/not validated |
 
 ## Current Verified Baseline
@@ -79,6 +80,14 @@ After Phase 6B-1B evidence-quality patch:
 - targeted pytest for CLI/aggregate/DNS/crt.sh: 63 passed
 - `pytest` total: 163 passed
 - Test count increased from 153 to 163.
+
+After Phase 8A-1 Finding ID overflow fix:
+
+- `compileall main.py core modules reporting tests` OK
+- `ruff` clean
+- `mypy core reporting` clean
+- `pytest` total: 172 passed
+- Test count increased from 163 to 172.
 
 ## Phase 5 Integration Summary
 
@@ -504,6 +513,78 @@ Validation evidence:
 - First safe summaries were printed during validation without exposing the API key.
 - Full Shodan result set was not stored in the repo.
 
+## Phase 8A Full CLI MVP Validation
+
+Status: passed with limits.
+
+Scope:
+
+- Phase 8A-2 full CLI MVP validation passed with limits.
+- The integrated CLI now completes and generates a report after the Finding ID overflow fix.
+- Approved MVP collectors in scope:
+  - `crt.sh`
+  - DNS
+  - Subfinder
+  - theHarvester
+  - ProjectDiscovery httpx
+  - Shodan
+- HIBP remained out of MVP scope; no HIBP key was provided.
+- Generated output artifacts remain ignored and uncommitted.
+
+Authorization:
+
+- Authorized target: `uaic.ro`.
+- Authorization basis: Stefan previously confirmed authorization from the university Server Admin for passive OSINT external exposure validation for `uaic.ro`.
+
+Phase 8A initial run:
+
+- Full CLI MVP validation initially failed.
+- Correct CLI invocation requires `--domain uaic.ro`; positional domain was rejected by Click.
+- Corrected run reached aggregation/reporting but crashed before report generation.
+- Root cause: aggregation attempted to create `FIND-1000`, but `Finding.id` accepted only `^FIND-\d{3}$`.
+- No report was generated in the failed run.
+- Repo remained clean.
+- No Shodan key was printed.
+
+Phase 8A-1 implementation fix:
+
+- Commit: `7dc8bf8 fix(core): allow four digit finding ids`
+- `Finding.id` pattern changed to `^FIND-\d{3,}$`.
+- `FIND-001`, `FIND-999`, and `FIND-1000` are valid.
+- Malformed IDs remain invalid.
+- Offline aggregate test proves at least 1000 findings can be created.
+- Verification passed: 172 tests.
+
+Phase 8A-2 rerun:
+
+- Verdict: PASS WITH LIMITS.
+- Full CLI completed and generated:
+
+```text
+output/full-cli-mvp-validation/uaic.ro-exposure-report.pdf
+```
+
+- PDF size: `1091587` bytes.
+- SHA-256:
+
+```text
+316ededd246a53cb6b06e5d697ba74de235be120c5e94c68d820f96a76a5cc46
+```
+
+- Shodan key was present via secure local retrieval and was not printed.
+- CLI output included:
+
+```text
+httpx timeout for uaic.ro
+```
+
+- httpx timed out during the run, but report generation continued.
+- PDF text extraction was unavailable because `pypdf` is not installed.
+- Therefore module-status text inside the PDF was not independently extracted during Phase 8A-2.
+- HIBP skipped status was inferred from no HIBP key, not confirmed from extracted PDF text.
+- Repo remained clean.
+- Generated PDF remains under ignored `output/` and should not be committed.
+
 ## WeasyPrint macOS Environment Caveat
 
 Homebrew native libraries are installed, but WeasyPrint does not import in this local environment unless Homebrew libraries are exposed to the dynamic loader.
@@ -578,7 +659,7 @@ Notes:
 - 16 reporting tests
 - 19 CLI orchestration tests
 - 3 smoke tests
-- 163 total tests after Phase 6B-1B
+- 172 total tests after Phase 8A-1
 
 ## Deferred/Optional Work
 
@@ -586,6 +667,8 @@ Notes:
 - Aesthetic polish for the PDF template.
 - HIBP validation only with explicit approval.
 - Retry/backoff/fallback strategy for crt.sh if upstream intermittency keeps affecting future validation or reporting.
+- Full CLI MVP report text extraction can be revisited if `pypdf` or another approved extractor becomes available.
+- ProjectDiscovery httpx timeout in full CLI validation may need tuning or smaller input control for repeated report validation.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
@@ -609,6 +692,11 @@ Expected understanding:
 - Phase 7C ProjectDiscovery httpx complete in isolation.
 - Phase 7D crt.sh successful-path validation is complete in isolation with coverage limits.
 - Phase 7E Shodan module-only API validation is complete in isolation.
+- Phase 8A-2 full CLI MVP validation passed with limits.
+- The integrated CLI now completes and generates a report after the Finding ID overflow fix.
+- httpx timed out during the run, but report generation continued.
+- PDF text extraction was unavailable, so module-status text was not independently extracted.
+- Generated output artifacts remain ignored and uncommitted.
 - HIBP remains deferred/not validated.
 - Phase 7 is not fully complete while HIBP remains deferred/not validated, unless explicitly declared out of scope.
 - crt.sh upstream reliability remains a known concern.
