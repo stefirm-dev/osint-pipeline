@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 7D crt.sh successful-path validation.
+Current as of Phase 7E Shodan module-only API validation.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+984d89c docs: record Phase 7D crtsh validation
 8451a3c docs: record Phase 7C httpx validation
 8d99a1a docs: record Phase 7B theHarvester validation
 427cbef fix(theharvester): remove unsupported source
@@ -27,7 +28,6 @@ Recent relevant commits:
 b82a522 docs: record Phase 6B live validation findings
 0540fb5 fix(cli): distinguish skipped and failed live modules
 5addad9 docs: refresh handoff after Phase 6A validation
-13af861 docs: record Phase 6A synthetic PDF validation
 ```
 
 ## Hard Controls
@@ -56,7 +56,8 @@ b82a522 docs: record Phase 6B live validation findings
 | Phase 7B theHarvester dependency validation | Complete in isolation |
 | Phase 7C ProjectDiscovery httpx dependency validation | Complete in isolation |
 | Phase 7D crt.sh successful-path validation | Complete in isolation with coverage limits |
-| API-backed collector validation | Deferred until API policy is explicitly approved |
+| Phase 7E Shodan module-only API validation | Complete in isolation |
+| HIBP validation | Deferred/not validated |
 
 ## Current Verified Baseline
 
@@ -464,6 +465,45 @@ Coverage limits:
 - Upstream crt.sh appears intermittent based on timeout and 502 across approved calls.
 - Retry/backoff/fallback may be considered later, but no implementation change was made in Phase 7D.
 
+## Phase 7E Shodan Module-Only API Validation
+
+Status: complete in isolation.
+
+Scope:
+
+- Phase 7E Shodan module-only API validation is complete in isolation.
+- HIBP remains deferred/not validated.
+- Phase 7 is not fully complete while HIBP remains deferred/not validated, unless explicitly declared out of scope.
+
+Controlled module-only validation:
+
+- Authorized target: `uaic.ro`.
+- Authorization basis: Stefan previously confirmed authorization from the university Server Admin for passive OSINT external exposure validation for `uaic.ro`.
+- API key source: macOS Keychain / local secure retrieval.
+- API key was not printed.
+- API key was not passed as a CLI argument.
+- No key was committed or written to files.
+- One Shodan module-only API validation call was run.
+- No full CLI scan was run.
+- No crt.sh/Subfinder/theHarvester/httpx/HIBP modules were run during this validation.
+- No PDF/report was generated.
+- Repo remained clean after validation.
+
+Validation evidence:
+
+- Key presence check printed only booleans:
+  - `shodan_key_present True`
+  - `shodan_key_length_nonzero True`
+- Wrapper result:
+  - `result_type list`
+  - `record_count 100`
+  - `bad_type_count 0`
+  - `missing_required_key_count 0`
+  - `duplicate_identity_count 0`
+  - `sorted_ok True`
+- First safe summaries were printed during validation without exposing the API key.
+- Full Shodan result set was not stored in the repo.
+
 ## WeasyPrint macOS Environment Caveat
 
 Homebrew native libraries are installed, but WeasyPrint does not import in this local environment unless Homebrew libraries are exposed to the dynamic loader.
@@ -544,7 +584,7 @@ Notes:
 
 - Remaining external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
-- API-backed validation for Shodan and HIBP only with explicit approval.
+- HIBP validation only with explicit approval.
 - Retry/backoff/fallback strategy for crt.sh if upstream intermittency keeps affecting future validation or reporting.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
@@ -568,7 +608,9 @@ Expected understanding:
 - Phase 7B theHarvester complete in isolation.
 - Phase 7C ProjectDiscovery httpx complete in isolation.
 - Phase 7D crt.sh successful-path validation is complete in isolation with coverage limits.
-- Phase 7 is not fully complete while API-backed collectors remain deferred/not validated.
+- Phase 7E Shodan module-only API validation is complete in isolation.
+- HIBP remains deferred/not validated.
+- Phase 7 is not fully complete while HIBP remains deferred/not validated, unless explicitly declared out of scope.
 - crt.sh upstream reliability remains a known concern.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
