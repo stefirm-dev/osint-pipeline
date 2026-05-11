@@ -21,7 +21,7 @@
         "93.184.216.35",
         "93.184.216.34"
     ],
-    "cmd": "theHarvester -d example.com -b bing,crtsh,duckduckgo,hackertarget,dnsdumpster,otx",
+    "cmd": "theHarvester -d example.com -b crtsh,duckduckgo,hackertarget,dnsdumpster,otx",
     "linkedin_people": [
         {"name": "Alice Example", "title": "CEO"}
     ],

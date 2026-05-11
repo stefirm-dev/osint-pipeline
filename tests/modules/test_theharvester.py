@@ -27,7 +27,7 @@ EMPTY_FIXTURE = json.dumps(
         "emails": [],
         "hosts": [],
         "ips": [],
-        "cmd": "theHarvester -d example.com -b bing,crtsh,duckduckgo,...",
+        "cmd": "theHarvester -d example.com -b crtsh,duckduckgo,...",
         "linkedin_people": [],
         "linkedin_links": [],
         "asns": [],

@@ -19,8 +19,8 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# Passive sources that require no API keys.
-SOURCES = "bing,crtsh,duckduckgo,hackertarget,dnsdumpster,otx"
+# Passive sources supported by theHarvester 4.10.1 that require no API keys.
+SOURCES = "crtsh,duckduckgo,hackertarget,dnsdumpster,otx"
 
 FIXED_SHAPE_EMPTY: dict[str, list[str]] = {
     "emails": [],
