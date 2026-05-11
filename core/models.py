@@ -103,6 +103,87 @@ class ScanSummary(BaseModel):
         default=0, description="Number of emails found in breaches", ge=0
     )
     open_ports: int = Field(default=0, description="Total open ports discovered", ge=0)
+    inventory_subdomain_count: int = Field(default=0, ge=0)
+    inventory_certificate_count: int = Field(default=0, ge=0)
+    inventory_service_count: int = Field(default=0, ge=0)
+    inventory_technology_count: int = Field(default=0, ge=0)
+    inventory_email_count: int = Field(default=0, ge=0)
+    inventory_evidence_count: int = Field(default=0, ge=0)
+
+
+# ---------------------------------------------------------------------------
+# Inventory
+# ---------------------------------------------------------------------------
+
+class SubdomainInventoryItem(BaseModel):
+    """A discovered hostname retained as asset inventory."""
+
+    host: str = Field(..., description="Discovered hostname")
+    sources: list[str] = Field(default_factory=list)
+    first_seen: str | None = Field(default=None)
+    notes: str | None = Field(default=None)
+
+
+class CertificateInventoryItem(BaseModel):
+    """Certificate transparency or certificate-name evidence."""
+
+    name: str = Field(..., description="Certificate name or SAN entry")
+    sources: list[str] = Field(default_factory=list)
+    notes: str | None = Field(default=None)
+
+
+class ServiceInventoryItem(BaseModel):
+    """A public service observed on an IP or host."""
+
+    host: str | None = Field(default=None)
+    ip: str | None = Field(default=None)
+    port: int = Field(..., ge=1, le=65535)
+    transport: str | None = Field(default=None)
+    product: str | None = Field(default=None)
+    version: str | None = Field(default=None)
+    sources: list[str] = Field(default_factory=list)
+    vulns: list[str] = Field(default_factory=list)
+    timestamp: str | None = Field(default=None)
+
+
+class TechnologyInventoryItem(BaseModel):
+    """Technology fingerprint data observed for a host."""
+
+    host: str = Field(..., description="Host or URL fingerprinted")
+    technologies: list[str] = Field(default_factory=list)
+    status_code: int | None = Field(default=None)
+    title: str | None = Field(default=None)
+    server: str | None = Field(default=None)
+    sources: list[str] = Field(default_factory=list)
+
+
+class EmailInventoryItem(BaseModel):
+    """Email address retained as inventory or evidence."""
+
+    email: str = Field(..., description="Discovered email address")
+    sources: list[str] = Field(default_factory=list)
+    notes: str | None = Field(default=None)
+
+
+class EvidenceItem(BaseModel):
+    """Generic evidence retained without promoting it to a finding."""
+
+    source: str = Field(..., description="Evidence source")
+    kind: str = Field(..., description="Evidence kind")
+    value: str = Field(..., description="Evidence value")
+    asset: str | None = Field(default=None)
+    notes: str | None = Field(default=None)
+
+
+class ScanInventory(BaseModel):
+    """Asset inventory and supporting evidence for the scan."""
+
+    subdomains: list[SubdomainInventoryItem] = Field(default_factory=list)
+    certificates: list[CertificateInventoryItem] = Field(default_factory=list)
+    services: list[ServiceInventoryItem] = Field(default_factory=list)
+    technologies: list[TechnologyInventoryItem] = Field(default_factory=list)
+    emails: list[EmailInventoryItem] = Field(default_factory=list)
+    evidence: list[EvidenceItem] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -137,4 +218,8 @@ class ScanReport(BaseModel):
     module_status: list[ModuleStatus] = Field(
         default_factory=list,
         description="Per-module execution status for the scan run",
+    )
+    inventory: ScanInventory = Field(
+        default_factory=ScanInventory,
+        description="Asset inventory and supporting evidence for the scan",
     )
