@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 6B-2B outside-sandbox rerun.
+Current as of Phase 7A Subfinder dependency validation.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+5b0645d docs: record Phase 6B rerun validation
 b82a522 docs: record Phase 6B live validation findings
 0540fb5 fix(cli): distinguish skipped and failed live modules
 5addad9 docs: refresh handoff after Phase 6A validation
@@ -52,7 +53,8 @@ a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 | Phase 6B-1 authorized live validation | Executed once against `uaic.ro`; execution succeeded but evidence quality failed |
 | Phase 6B-1B evidence-quality patch | Complete, implementation commit `0540fb5` |
 | Phase 6B-2B outside-sandbox rerun | Complete for CLI/reporting/status semantics |
-| Full external collector validation | Deferred until binaries/API policy are explicitly approved |
+| Phase 7A Subfinder dependency validation | Complete, isolated Subfinder-only validation |
+| Remaining external collector validation | Deferred until binaries/API policy are explicitly approved |
 
 ## Current Verified Baseline
 
@@ -223,6 +225,49 @@ Deferred validation:
 
 Do not run another `osint-recon scan` without explicit approval.
 
+## Phase 7A Subfinder Dependency Validation
+
+Status: complete.
+
+Scope:
+
+- Phase 7A validates Subfinder only, in isolation.
+- This does not complete full Phase 7.
+- This does not validate all external collectors.
+- Remaining external collectors are still deferred.
+
+Installation/configuration:
+
+- Subfinder installed via Homebrew.
+- Homebrew installed Subfinder `2.14.0`.
+- `command -v subfinder` returned `/opt/homebrew/bin/subfinder`.
+- Minimal local config files were created outside the repo:
+  `$HOME/Library/Application Support/subfinder/config.yaml`
+  and `$HOME/Library/Application Support/subfinder/provider-config.yaml`.
+- No provider/API keys were configured.
+- `subfinder -version` returned current version `v2.14.0` and config directory.
+- `subfinder -ls` listed 50 available sources.
+
+Controlled project-wrapper validation:
+
+- Authorized target: `uaic.ro`.
+- Wrapper call: `modules.subfinder.run_subfinder("uaic.ro", timeout=300)`.
+- Passive Subfinder-only validation.
+- No full CLI scan.
+- No report generation.
+- No Shodan/HIBP/API keys.
+- Repo remained clean after validation.
+
+Result-shape sanity check:
+
+- `record_count=3850`
+- `unique_host_count=3850`
+- `bad_shape_count=0`
+- `out_of_scope_count=0`
+- Top sources:
+  - `submd`: 3379
+  - `thc`: 471
+
 ## WeasyPrint macOS Environment Caveat
 
 Homebrew native libraries are installed, but WeasyPrint does not import in this local environment unless Homebrew libraries are exposed to the dynamic loader.
@@ -301,9 +346,9 @@ Notes:
 
 ## Deferred/Optional Work
 
-- Full external collector validation, only after explicit approval for binaries/API policy.
+- Remaining external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
-- Real-tool sanity checks for modules whose external binaries/API keys were not available during earlier phases, only with explicit approval.
+- Real-tool sanity checks for theHarvester, ProjectDiscovery `httpx`, Shodan, and HIBP only with explicit approval.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
@@ -322,6 +367,7 @@ Expected understanding:
 - Phase 6B-1 live validation ran once against `uaic.ro`, but evidence quality failed.
 - Phase 6B-1B evidence-quality patch is complete in commit `0540fb5`.
 - Phase 6B-2B outside-sandbox rerun passed for CLI/reporting/status semantics.
-- Full external collector validation remains deferred.
+- Phase 7A Subfinder dependency validation is complete in isolation.
+- Remaining external collector validation remains deferred.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
