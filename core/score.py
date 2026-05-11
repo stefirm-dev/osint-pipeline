@@ -8,13 +8,33 @@ per-severity counts and domain-specific metrics.
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import cast
 
-from core.models import ScanReport, ScanSummary, Severity
+from core.models import Finding, ScanInventory, ScanReport, ScanSummary, Severity
 
 logger = logging.getLogger(__name__)
 
-SENSITIVE_PORTS = frozenset({21, 22, 23, 445, 3389, 3306, 5432})
+SENSITIVE_PORTS = frozenset(
+    {
+        21,
+        22,
+        23,
+        445,
+        1433,
+        1521,
+        2375,
+        2376,
+        3306,
+        3389,
+        5432,
+        5900,
+        6379,
+        9200,
+        9300,
+        11211,
+        27017,
+    }
+)
 
 RECOMMENDATIONS: dict[str, str] = {
     "credential_leak": (
@@ -62,13 +82,15 @@ def score(report: ScanReport) -> ScanReport:
     for finding in report.findings:
         finding.severity = cast(
             Severity,
-            _assign_severity(finding.category, finding.affected_asset),
+            _assign_severity(
+                finding.category, finding.affected_asset, finding.evidence
+            ),
         )
         finding.recommendation = _assign_recommendation(
             finding.category, finding.affected_asset
         )
 
-    summary = _build_summary(report.findings)
+    summary = _build_summary(report.findings, report.inventory)
     report.summary = summary
 
     logger.info(
@@ -106,7 +128,7 @@ def get_risk_rating(summary: ScanSummary) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _assign_severity(category: str, affected_asset: str) -> str:
+def _assign_severity(category: str, affected_asset: str, evidence: str = "") -> str:
     """Map a finding to its severity based on category and asset details."""
 
     # Priority 1: credential leaks
@@ -115,6 +137,8 @@ def _assign_severity(category: str, affected_asset: str) -> str:
 
     # Priority 2-3: exposed services
     if category == "exposed_service":
+        if "vulnerabilities:" in evidence.lower():
+            return "HIGH"
         port = _extract_port(affected_asset)
         if port in SENSITIVE_PORTS:
             return "HIGH"
@@ -176,12 +200,12 @@ def _extract_port(affected_asset: str) -> int:
     return 0
 
 
-def _build_summary(findings: list[Any]) -> ScanSummary:
-    counts = {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
-    subdomains = 0
-    emails = 0
+def _build_summary(findings: list[Finding], inventory: ScanInventory) -> ScanSummary:
+    counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
     leaks = 0
-    ports = 0
+    legacy_subdomains = 0
+    legacy_emails = 0
+    legacy_ports = 0
 
     for f in findings:
         sev = f.severity
@@ -189,23 +213,33 @@ def _build_summary(findings: list[Any]) -> ScanSummary:
             counts[sev] += 1
         cat = f.category
         if cat == "subdomain":
-            subdomains += 1
+            legacy_subdomains += 1
         elif cat == "email":
-            emails += 1
+            legacy_emails += 1
         elif cat == "credential_leak":
             leaks += 1
         elif cat == "exposed_service":
-            ports += 1
+            legacy_ports += 1
+
+    inventory_subdomains = len(inventory.subdomains)
+    inventory_emails = len(inventory.emails)
+    inventory_services = len(inventory.services)
 
     return ScanSummary(
         total_findings=len(findings),
-        critical=0,
+        critical=counts["CRITICAL"],
         high=counts["HIGH"],
         medium=counts["MEDIUM"],
         low=counts["LOW"],
         info=counts["INFO"],
-        subdomains_found=subdomains,
-        emails_found=emails,
+        subdomains_found=inventory_subdomains or legacy_subdomains,
+        emails_found=inventory_emails or legacy_emails,
         leaked_credentials=leaks,
-        open_ports=ports,
+        open_ports=inventory_services or legacy_ports,
+        inventory_subdomain_count=inventory_subdomains,
+        inventory_certificate_count=len(inventory.certificates),
+        inventory_service_count=inventory_services,
+        inventory_technology_count=len(inventory.technologies),
+        inventory_email_count=inventory_emails,
+        inventory_evidence_count=len(inventory.evidence),
     )

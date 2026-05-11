@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 
-from core.models import Finding, ScanMetadata, ScanReport
+from core.models import (
+    CertificateInventoryItem,
+    EmailInventoryItem,
+    EvidenceItem,
+    Finding,
+    ScanInventory,
+    ScanMetadata,
+    ScanReport,
+    ServiceInventoryItem,
+    SubdomainInventoryItem,
+    TechnologyInventoryItem,
+)
 from core.score import get_risk_rating, score
 
 
@@ -61,6 +72,24 @@ class TestScoreSeverity:
         findings = [_make_finding("exposed_service", "93.184.216.34:80")]
         result = score(_report(findings))
         assert result.findings[0].severity == "MEDIUM"
+
+    def test_shodan_vulnerable_service_high(self):
+        findings = [
+            Finding(
+                id="FIND-001",
+                category="exposed_service",
+                title="Open port 443/tcp on 93.184.216.34",
+                severity="HIGH",
+                sources=["shodan"],
+                affected_asset="93.184.216.34:443",
+                evidence="Port 443/tcp detected via Shodan; vulnerabilities: CVE-2026-0001",
+                recommendation="",
+            )
+        ]
+
+        result = score(_report(findings))
+
+        assert result.findings[0].severity == "HIGH"
 
     def test_email_exposed_medium(self):
         findings = [_make_finding("email", "user@example.com")]
@@ -131,6 +160,95 @@ class TestScoreSummary:
         result = score(_report(findings))
         assert get_risk_rating(result.summary) == "HIGH"
 
+    def test_inventory_summary_counts_are_preserved(self):
+        inventory = ScanInventory(
+            subdomains=[
+                SubdomainInventoryItem(host="a.example.com"),
+                SubdomainInventoryItem(host="b.example.com"),
+            ],
+            certificates=[CertificateInventoryItem(name="a.example.com")],
+            services=[
+                ServiceInventoryItem(ip="93.184.216.34", port=80),
+                ServiceInventoryItem(ip="93.184.216.34", port=443),
+            ],
+            technologies=[
+                TechnologyInventoryItem(host="a.example.com", technologies=["nginx"])
+            ],
+            emails=[EmailInventoryItem(email="admin@example.com")],
+            evidence=[
+                EvidenceItem(
+                    source="theharvester",
+                    kind="ip",
+                    value="93.184.216.34",
+                    asset="93.184.216.34",
+                )
+            ],
+        )
+
+        result = score(_report([], inventory=inventory))
+        s = result.summary
+
+        assert s.total_findings == 0
+        assert s.subdomains_found == 2
+        assert s.emails_found == 1
+        assert s.open_ports == 2
+        assert s.inventory_subdomain_count == 2
+        assert s.inventory_certificate_count == 1
+        assert s.inventory_service_count == 2
+        assert s.inventory_technology_count == 1
+        assert s.inventory_email_count == 1
+        assert s.inventory_evidence_count == 1
+
+    def test_inventory_does_not_create_findings_or_high_risk(self):
+        inventory = ScanInventory(
+            subdomains=[
+                SubdomainInventoryItem(host=f"host-{index:04d}.example.com")
+                for index in range(4000)
+            ]
+        )
+        report = _report([], inventory=inventory)
+
+        result = score(report)
+
+        assert result.findings == []
+        assert result.summary.total_findings == 0
+        assert result.summary.subdomains_found == 4000
+        assert result.summary.inventory_subdomain_count == 4000
+        assert get_risk_rating(result.summary) == "INFO"
+
+    def test_severity_counts_are_true_findings_only(self):
+        inventory = ScanInventory(
+            subdomains=[
+                SubdomainInventoryItem(host=f"host-{index:04d}.example.com")
+                for index in range(10)
+            ],
+            services=[ServiceInventoryItem(ip="93.184.216.34", port=443)],
+        )
+        findings = [
+            _make_finding("email_security", "example.com", id_="FIND-001"),
+            _make_finding("dns", "A: 93.184.216.34", id_="FIND-002"),
+        ]
+
+        result = score(_report(findings, inventory=inventory))
+
+        assert result.summary.total_findings == 2
+        assert result.summary.high == 1
+        assert result.summary.info == 1
+        assert result.summary.low == 0
+        assert result.summary.inventory_subdomain_count == 10
+        assert result.summary.inventory_service_count == 1
+
+    def test_credentials_leaked_reflects_hibp_findings(self):
+        findings = [
+            _make_finding("credential_leak", "a@example.com", id_="FIND-001"),
+            _make_finding("credential_leak", "b@example.com", id_="FIND-002"),
+        ]
+
+        result = score(_report(findings))
+
+        assert result.summary.leaked_credentials == 2
+        assert result.summary.high == 2
+
 
 class TestScoreIdempotence:
     def test_idempotent(self):
@@ -149,5 +267,7 @@ class TestScoreIdempotence:
         assert first.summary.high == second.summary.high
 
 
-def _report(findings: list[Finding]) -> ScanReport:
-    return ScanReport(meta=_meta(), findings=findings)
+def _report(
+    findings: list[Finding], inventory: ScanInventory | None = None
+) -> ScanReport:
+    return ScanReport(meta=_meta(), findings=findings, inventory=inventory or ScanInventory())
