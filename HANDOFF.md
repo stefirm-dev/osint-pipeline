@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 7B theHarvester dependency validation.
+Current as of Phase 7C ProjectDiscovery httpx dependency validation.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+8d99a1a docs: record Phase 7B theHarvester validation
 427cbef fix(theharvester): remove unsupported source
 07ea973 docs: record Phase 7A subfinder validation
 5b0645d docs: record Phase 6B rerun validation
@@ -27,7 +28,6 @@ b82a522 docs: record Phase 6B live validation findings
 5addad9 docs: refresh handoff after Phase 6A validation
 13af861 docs: record Phase 6A synthetic PDF validation
 48d9c99 chore: ignore generated output artifacts
-a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 ```
 
 ## Hard Controls
@@ -54,6 +54,7 @@ a928c51 docs: mark Phase 5 integration complete (impl: 4d66258)
 | Phase 6B-2B outside-sandbox rerun | Phase 6B complete for CLI/reporting/status semantics |
 | Phase 7A Subfinder dependency validation | Complete in isolation |
 | Phase 7B theHarvester dependency validation | Complete in isolation |
+| Phase 7C ProjectDiscovery httpx dependency validation | Complete in isolation |
 | Remaining external collector validation | Deferred until binaries/API policy are explicitly approved |
 
 ## Current Verified Baseline
@@ -351,6 +352,53 @@ Result-shape and scope sanity rerun:
 - Live source variability explains the host count difference between controlled runs.
 - Repo remained clean after commit.
 
+## Phase 7C ProjectDiscovery httpx Dependency Validation
+
+Status: complete in isolation.
+
+Scope:
+
+- Phase 7C ProjectDiscovery httpx validation is complete in isolation.
+- Phase 7 is not complete.
+- This does not validate all external collectors.
+- Remaining external collector validation is deferred.
+
+Installation/identity:
+
+- ProjectDiscovery httpx was installed via Homebrew.
+- Installed binary path: `/opt/homebrew/bin/httpx`.
+- Version/banner: `v1.9.0`, `projectdiscovery.io`.
+- The installed binary was confirmed as ProjectDiscovery httpx, not the Python `httpx` package or another unrelated binary.
+- Required wrapper flags were confirmed present:
+  - `-json`
+  - `-silent`
+  - `-no-color`
+  - `-td`
+  - `-status-code`
+  - `-title`
+  - `-server`
+
+Controlled module-only validation:
+
+- Authorized target: `uaic.ro`.
+- Authorization basis: Stefan previously confirmed authorization from the university Server Admin for passive OSINT external exposure validation for `uaic.ro`.
+- Approved hosts only:
+  - `uaic.ro`
+  - `www.uaic.ro`
+- Wrapper call: `modules.tech_fingerprint.run_tech_fingerprint("uaic.ro", ["uaic.ro", "www.uaic.ro"])`.
+- No full CLI scan was run.
+- No Subfinder/theHarvester/Shodan/HIBP modules were run during Phase 7C-2.
+- No API keys were used.
+- No PDF/report was generated.
+- Controlled wrapper result:
+  - `result_type list`
+  - `record_count 2`
+  - `bad_type_count 0`
+  - `out_of_scope_count 0`
+  - `uaic.ro` returned `status_code 301` with `Apache HTTP Server:2.4.26` / `SUSE`.
+  - `www.uaic.ro` returned `status_code 302` with `Apache HTTP Server:2.4.26` / `SUSE`.
+- Repo remained clean after validation.
+
 ## WeasyPrint macOS Environment Caveat
 
 Homebrew native libraries are installed, but WeasyPrint does not import in this local environment unless Homebrew libraries are exposed to the dynamic loader.
@@ -431,7 +479,7 @@ Notes:
 
 - Remaining external collector validation, only after explicit approval for binaries/API policy.
 - Aesthetic polish for the PDF template.
-- Real-tool sanity checks for remaining collectors, including ProjectDiscovery `httpx`, Shodan, and HIBP, only with explicit approval.
+- Real-tool sanity checks for remaining collectors/API-backed validations, including Shodan and HIBP, only with explicit approval.
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
@@ -452,6 +500,8 @@ Expected understanding:
 - Phase 6B is complete for CLI/reporting/status semantics.
 - Phase 7A Subfinder complete in isolation.
 - Phase 7B theHarvester complete in isolation.
+- Phase 7C ProjectDiscovery httpx complete in isolation.
+- Phase 7 is not complete.
 - Remaining external collector validation remains deferred.
 - `--authorized-by` is mandatory for every CLI scan.
 - Generated artifacts under `output/` are ignored and should not be committed by default.
