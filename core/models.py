@@ -32,7 +32,7 @@ class Finding(BaseModel):
     id: str = Field(
         ...,
         description="Unique finding identifier, e.g. 'FIND-001'",
-        pattern=r"^FIND-\d{3}$",
+        pattern=r"^FIND-\d{3,}$",
     )
     category: str = Field(
         ...,

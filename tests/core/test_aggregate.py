@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from core.aggregate import aggregate
 from core.models import Finding, ScanMetadata
@@ -76,7 +77,7 @@ class TestAggregateHappyPath:
     def test_finding_fields_populated(self, full_fixture: dict, meta: ScanMetadata):
         report = aggregate(full_fixture, "example.com", meta)
         for f in report.findings:
-            assert f.id.startswith("FIND-") and len(f.id) == 8
+            assert f.id.startswith("FIND-")
             assert f.category
             assert f.title
             assert f.severity == "INFO"  # placeholder
@@ -109,6 +110,19 @@ class TestAggregateHappyPath:
         report = aggregate(outputs, "example.com", meta)
         cred_leaks = [f for f in report.findings if f.category == "credential_leak"]
         assert len(cred_leaks) == 0
+
+    @pytest.mark.parametrize("finding_id", ["FIND-001", "FIND-999", "FIND-1000"])
+    def test_finding_id_accepts_three_or_more_digits(self, finding_id: str):
+        finding = _make_finding(finding_id)
+        assert finding.id == finding_id
+
+    @pytest.mark.parametrize(
+        "finding_id",
+        ["FIND-01", "FIND-ABC", "FIND-", "FIND-12A", "ISSUE-001"],
+    )
+    def test_finding_id_rejects_malformed_values(self, finding_id: str):
+        with pytest.raises(ValidationError):
+            _make_finding(finding_id)
 
 
 class TestAggregateEdgeCases:
@@ -255,6 +269,19 @@ class TestAggregateEdgeCases:
         dmarc_findings = [f for f in report.findings if f.category == "email_security"]
         assert dmarc_findings == []
 
+    def test_aggregate_can_create_at_least_1000_findings(
+        self, meta: ScanMetadata
+    ):
+        hosts = [f"host-{i:04d}.example.com" for i in range(1000)]
+        outputs = {"crtsh": hosts}
+
+        report = aggregate(outputs, "example.com", meta)
+
+        assert len(report.findings) == 1000
+        assert report.findings[0].id == "FIND-001"
+        assert report.findings[998].id == "FIND-999"
+        assert report.findings[999].id == "FIND-1000"
+
 
 def _find_by_asset(findings: list[Finding], asset: str) -> Finding | None:
     for f in findings:
@@ -270,3 +297,16 @@ def _find_by_category_asset(
         if f.category == category and f.affected_asset == asset:
             return f
     return None
+
+
+def _make_finding(finding_id: str) -> Finding:
+    return Finding(
+        id=finding_id,
+        category="subdomain",
+        title="Synthetic finding",
+        severity="INFO",
+        sources=["test"],
+        affected_asset="example.com",
+        evidence="Synthetic evidence",
+        recommendation="",
+    )
