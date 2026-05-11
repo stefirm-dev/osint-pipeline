@@ -30,8 +30,11 @@
             border: 1px solid #e5e7eb;
             padding: 0.5rem 0.75rem;
             text-align: left;
+            vertical-align: top;
         }
         th { background: #f9fafb; font-weight: 600; }
+        .muted { color: #6b7280; font-size: 0.9rem; }
+        .compact { font-size: 0.9rem; line-height: 1.4; }
     </style>
 </head>
 <body>
@@ -69,10 +72,23 @@
     Credentials leaked: {{ summary.leaked_credentials }} &middot;
     Open ports: {{ summary.open_ports }}
 </p>
+<table>
+    <tr>
+        <th>Inventory</th>
+        <th>Count</th>
+    </tr>
+    <tr><td>Subdomains</td><td>{{ summary.inventory_subdomain_count }}</td></tr>
+    <tr><td>Certificate names</td><td>{{ summary.inventory_certificate_count }}</td></tr>
+    <tr><td>Services / open ports</td><td>{{ summary.inventory_service_count }}</td></tr>
+    <tr><td>Technology records</td><td>{{ summary.inventory_technology_count }}</td></tr>
+    <tr><td>Emails</td><td>{{ summary.inventory_email_count }}</td></tr>
+    <tr><td>Evidence items</td><td>{{ summary.inventory_evidence_count }}</td></tr>
+</table>
 {% endblock %}
 
 {% block findings %}
 <h3>Findings</h3>
+{% if findings %}
 {% for f in findings %}
 <div style="margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-left: 4px solid #6b7280;">
     <strong>[{{ f.severity }}] {{ f.title }}</strong><br>
@@ -83,6 +99,92 @@
     Recommendation: {{ f.recommendation }}
 </div>
 {% endfor %}
+{% else %}
+<p>No actionable findings identified.</p>
+{% endif %}
+{% endblock %}
+
+{% block inventory %}
+<h3>Inventory / Evidence</h3>
+<p class="muted">
+    Inventory items are retained as supporting evidence and attack-surface context.
+    They are not counted as actionable findings unless a specific risk signal is present.
+</p>
+
+<h4>Subdomains</h4>
+{% if inventory.subdomains %}
+<p class="muted">Showing first {{ inventory_preview.subdomains | length }} of {{ inventory.subdomains | length }} items.</p>
+<table class="compact">
+    <tr><th>Host</th><th>Sources</th></tr>
+    {% for item in inventory_preview.subdomains %}
+    <tr><td>{{ item.host }}</td><td>{{ item.sources | join(", ") }}</td></tr>
+    {% endfor %}
+</table>
+{% else %}
+<p class="muted">No subdomain inventory.</p>
+{% endif %}
+
+<h4>Certificate Names</h4>
+{% if inventory.certificates %}
+<p class="muted">Showing first {{ inventory_preview.certificates | length }} of {{ inventory.certificates | length }} items.</p>
+<table class="compact">
+    <tr><th>Name</th><th>Sources</th></tr>
+    {% for item in inventory_preview.certificates %}
+    <tr><td>{{ item.name }}</td><td>{{ item.sources | join(", ") }}</td></tr>
+    {% endfor %}
+</table>
+{% else %}
+<p class="muted">No certificate inventory.</p>
+{% endif %}
+
+<h4>Services / Open Ports</h4>
+{% if inventory.services %}
+<p class="muted">Showing first {{ inventory_preview.services | length }} of {{ inventory.services | length }} items.</p>
+<table class="compact">
+    <tr><th>Host / IP</th><th>Port</th><th>Product</th><th>Sources</th></tr>
+    {% for item in inventory_preview.services %}
+    <tr>
+        <td>{{ item.host or item.ip or "unknown" }}</td>
+        <td>{{ item.port }}{% if item.transport %}/{{ item.transport }}{% endif %}</td>
+        <td>{{ item.product or "" }}{% if item.version %} {{ item.version }}{% endif %}</td>
+        <td>{{ item.sources | join(", ") }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p class="muted">No service inventory.</p>
+{% endif %}
+
+<h4>Technology Records</h4>
+{% if inventory.technologies %}
+<p class="muted">Showing first {{ inventory_preview.technologies | length }} of {{ inventory.technologies | length }} items.</p>
+<table class="compact">
+    <tr><th>Host</th><th>Status</th><th>Technologies</th><th>Server</th></tr>
+    {% for item in inventory_preview.technologies %}
+    <tr>
+        <td>{{ item.host }}</td>
+        <td>{{ item.status_code or "" }}</td>
+        <td>{{ item.technologies | join(", ") }}</td>
+        <td>{{ item.server or "" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p class="muted">No technology inventory.</p>
+{% endif %}
+
+<h4>Emails</h4>
+{% if inventory.emails %}
+<p class="muted">Showing first {{ inventory_preview.emails | length }} of {{ inventory.emails | length }} items.</p>
+<table class="compact">
+    <tr><th>Email</th><th>Sources</th></tr>
+    {% for item in inventory_preview.emails %}
+    <tr><td>{{ item.email }}</td><td>{{ item.sources | join(", ") }}</td></tr>
+    {% endfor %}
+</table>
+{% else %}
+<p class="muted">No email inventory.</p>
+{% endif %}
 {% endblock %}
 
 {% block module_status %}

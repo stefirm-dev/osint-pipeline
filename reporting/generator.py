@@ -18,6 +18,7 @@ from core.score import get_risk_rating
 logger = logging.getLogger(__name__)
 
 TEMPLATE_NAME = "exposure_report.html"
+INVENTORY_PREVIEW_LIMIT = 100
 
 
 def generate_report(
@@ -68,6 +69,9 @@ def generate_report(
             meta=report.meta,
             summary=report.summary,
             findings=report.findings,
+            inventory=report.inventory,
+            inventory_preview=_inventory_preview(report),
+            inventory_preview_limit=INVENTORY_PREVIEW_LIMIT,
             module_status=report.module_status,
             risk_rating=risk_rating,
         )
@@ -90,6 +94,19 @@ def generate_report(
         risk_rating,
         output_path,
     )
+
+
+def _inventory_preview(report: ScanReport) -> dict[str, object]:
+    """Return bounded inventory lists for compact report rendering."""
+    inventory = report.inventory
+    limit = INVENTORY_PREVIEW_LIMIT
+    return {
+        "subdomains": inventory.subdomains[:limit],
+        "certificates": inventory.certificates[:limit],
+        "services": inventory.services[:limit],
+        "technologies": inventory.technologies[:limit],
+        "emails": inventory.emails[:limit],
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -10,7 +10,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from core.models import Finding, ModuleStatus, ScanMetadata, ScanReport, ScanSummary
+from core.models import (
+    CertificateInventoryItem,
+    EmailInventoryItem,
+    Finding,
+    ModuleStatus,
+    ScanInventory,
+    ScanMetadata,
+    ScanReport,
+    ScanSummary,
+    ServiceInventoryItem,
+    SubdomainInventoryItem,
+    TechnologyInventoryItem,
+)
 from reporting.generator import TEMPLATE_NAME, _write_pdf, generate_report
 
 # ---------------------------------------------------------------------------
@@ -93,6 +105,71 @@ def _report() -> ScanReport:
         findings=_findings(),
         summary=_summary(),
         module_status=_module_status(),
+    )
+
+
+def _inventory_report(subdomain_count: int = 2) -> ScanReport:
+    inventory = ScanInventory(
+        subdomains=[
+            SubdomainInventoryItem(host=f"host-{index:04d}.example.com", sources=["subfinder"])
+            for index in range(subdomain_count)
+        ],
+        certificates=[
+            CertificateInventoryItem(name="www.example.com", sources=["crtsh"])
+        ],
+        services=[
+            ServiceInventoryItem(
+                host="www.example.com",
+                ip="93.184.216.34",
+                port=443,
+                transport="tcp",
+                product="nginx",
+                version="1.24",
+                sources=["shodan"],
+            )
+        ],
+        technologies=[
+            TechnologyInventoryItem(
+                host="www.example.com",
+                technologies=["nginx"],
+                status_code=200,
+                title="Example",
+                server="nginx/1.24",
+                sources=["tech_fingerprint"],
+            )
+        ],
+        emails=[
+            EmailInventoryItem(email="admin@example.com", sources=["theharvester"])
+        ],
+    )
+    return ScanReport(
+        meta=_meta(),
+        findings=[
+            Finding(
+                id="FIND-001",
+                category="email_security",
+                title="Missing DMARC record for example.com",
+                severity="HIGH",
+                sources=["dns_recon"],
+                affected_asset="example.com",
+                evidence="No DMARC DNS record found",
+                recommendation="Implement DMARC",
+            )
+        ],
+        summary=ScanSummary(
+            total_findings=1,
+            high=1,
+            subdomains_found=subdomain_count,
+            emails_found=1,
+            open_ports=1,
+            inventory_subdomain_count=subdomain_count,
+            inventory_certificate_count=1,
+            inventory_service_count=1,
+            inventory_technology_count=1,
+            inventory_email_count=1,
+        ),
+        module_status=_module_status(),
+        inventory=inventory,
     )
 
 
@@ -306,6 +383,94 @@ class TestGenerateReport:
         assert "Module Execution Status" in html
         assert "Overall Risk Rating" in html
         assert "CyberCynics" in html
+
+    def test_real_template_renders_inventory_summary_counts(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        html = mock_write.call_args[0][0]
+        assert "Inventory / Evidence" in html
+        assert "Subdomains</td><td>2</td>" in html
+        assert "Certificate names</td><td>1</td>" in html
+        assert "Services / open ports</td><td>1</td>" in html
+        assert "Technology records</td><td>1</td>" in html
+        assert "Emails</td><td>1</td>" in html
+
+    def test_real_template_separates_findings_from_inventory(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        html = mock_write.call_args[0][0]
+        findings_section = html.split("<h3>Inventory / Evidence</h3>")[0]
+        assert "FIND-001" in findings_section
+        assert "Missing DMARC record for example.com" in findings_section
+        assert "host-0000.example.com" not in findings_section
+        assert "host-0000.example.com" in html
+        assert "Subdomain discovered: host-0000.example.com" not in html
+
+    def test_real_template_empty_findings_message(self, tmp_path: Path):
+        report = _inventory_report()
+        report.findings = []
+        report.summary.total_findings = 0
+        report.summary.high = 0
+        output = tmp_path / "report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        html = mock_write.call_args[0][0]
+        assert "No actionable findings identified." in html
+
+    def test_real_template_truncates_large_inventory_preview(self, tmp_path: Path):
+        report = _inventory_report(subdomain_count=4000)
+        output = tmp_path / "report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        html = mock_write.call_args[0][0]
+        assert "Showing first 100 of 4000 items." in html
+        assert "host-0000.example.com" in html
+        assert "host-0099.example.com" in html
+        assert "host-0100.example.com" not in html
+        assert "host-3999.example.com" not in html
+        assert html.count("host-") == 100
+
+    def test_real_template_module_status_still_renders_with_inventory(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        output = tmp_path / "report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        html = mock_write.call_args[0][0]
+        assert "Module Execution Status" in html
+        assert "crtsh" in html
+        assert "shodan" in html
+        assert "subfinder" in html
 
 
 # ---------------------------------------------------------------------------
