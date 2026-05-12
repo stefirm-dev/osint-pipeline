@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 8B findings-vs-inventory refactor through synthetic validation.
+Current as of Phase 8B findings-vs-inventory refactor through controlled full CLI validation.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+2c278bf docs: record Phase 8B inventory refactor
 6448c4b refactor(reporting): summarize inventory in reports
 8bf7c78 refactor(core): preserve inventory counts in scoring
 ca9eb97 refactor(core): move discovered assets to inventory
@@ -59,7 +60,7 @@ da19193 docs: record Phase 7E shodan validation
 | Phase 7D crt.sh successful-path validation | Complete in isolation with coverage limits |
 | Phase 7E Shodan module-only API validation | Complete in isolation |
 | Phase 8A full CLI MVP validation | Passed with limits after Finding ID overflow fix |
-| Phase 8B findings-vs-inventory refactor | Complete through synthetic validation; controlled full CLI rerun not yet performed |
+| Phase 8B findings-vs-inventory refactor | PASS WITH LIMITS after controlled full CLI rerun |
 | HIBP validation | Deferred/not validated |
 
 ## Current Verified Baseline
@@ -98,6 +99,14 @@ After Phase 8B-4 reporting refactor:
 - `mypy core reporting` clean
 - `pytest` total: 202 passed
 - Test count increased from 172 to 202 across Phase 8B.
+
+After Phase 8B-6 controlled full CLI validation:
+
+- `compileall main.py core modules reporting tests` OK
+- `ruff` clean
+- `mypy core reporting` clean
+- `pytest` total: 202 passed in 0.79s
+- No code changes were made.
 
 ## Phase 5 Integration Summary
 
@@ -597,15 +606,15 @@ httpx timeout for uaic.ro
 
 ## Phase 8B Findings-vs-Inventory Refactor
 
-Status: complete through synthetic validation.
+Status: PASS WITH LIMITS after controlled full CLI validation.
 
 Scope and goal:
 
-- Phase 8B findings-vs-inventory refactor is complete through synthetic validation.
+- Phase 8B findings-vs-inventory refactor is complete through controlled full CLI validation.
 - Phase 8B separates true security findings from asset inventory/evidence.
 - The refactor avoids 1000-page PDFs caused by treating every discovered subdomain or Certificate Transparency entry as a finding.
 - Raw OSINT value is preserved in inventory while findings stay actionable.
-- Controlled full CLI rerun after the refactor is not yet performed.
+- Controlled full CLI rerun after the refactor passed with upstream/tooling limits.
 - Generated output artifacts remain ignored and uncommitted.
 
 Phase 8B-1 schema foundation:
@@ -698,6 +707,78 @@ output/synthetic-large-inventory/example.test-exposure-report.pdf
   - only 100 subdomain rows were previewed
 - PDF text/page-count extraction was unavailable locally because `pypdf`, `pdftotext`, and `pdfinfo` were unavailable.
 - Generated artifact remains ignored by `.gitignore` and uncommitted.
+
+Phase 8B-6 controlled full CLI validation:
+
+- Verdict: PASS WITH LIMITS.
+- Authorized target: `uaic.ro`.
+- Authorization string:
+
+```text
+Written authorization from UAIC Server Admin, Universitatea Alexandru Ioan Cuza Iași, approving passive OSINT external exposure validation for uaic.ro, provided to Stefan Irimia on 2026-05-07
+```
+
+- Exactly one scan was run.
+- macOS Keychain was not visible to Codex, so Shodan was loaded from ignored `.env.local` fallback.
+- `.env.local` was not printed, and the Shodan key was not printed.
+- No HIBP key was intentionally provided.
+- Generated artifact:
+
+```text
+output/full-cli-inventory-refactor-validation/uaic.ro-exposure-report.pdf
+```
+
+- PDF size: `65236` bytes / 64K.
+- SHA-256:
+
+```text
+6b498c6da007b828176267f7a7a19633e4e27896269175f41e26736acfc9b27a
+```
+
+- Uploaded/inspected PDF evidence:
+  - 22 pages
+  - Overall Risk Rating: HIGH
+  - Total findings: 39
+  - High: 28
+  - Medium: 5
+  - Low: 0
+  - Info: 6
+  - Subdomains found: 3867
+  - Emails found: 0
+  - Credentials leaked: 0
+  - Open ports: 100
+  - Inventory evidence items: 514
+  - Inventory section rendered separately from findings
+  - Subdomain preview capped: Showing first 100 of 3867 items
+  - Services/open ports preview capped: Showing first 100 of 100 items
+- Module status from report:
+  - `crtsh`: failed, 502 Bad Gateway
+  - `dns_recon`: success
+  - `subfinder`: success
+  - `theharvester`: success
+  - `shodan`: success
+  - `hibp`: skipped, No discovered emails
+  - `tech_fingerprint`: success
+- CLI output limits:
+  - `crt.sh` returned 502
+  - ProjectDiscovery `httpx` timed out for `uaic.ro`
+  - local `pypdf`, `pdftotext`, and `pdfinfo` were unavailable during the Codex run
+- Verification:
+  - `compileall` OK
+  - `ruff` OK
+  - `mypy` OK
+  - `pytest`: 202 passed in 0.79s
+- Generated output ignored:
+
+```text
+.gitignore:36:/output/*	output/full-cli-inventory-refactor-validation/uaic.ro-exposure-report.pdf
+```
+
+- Interpretation:
+  - The integrated pipeline validates the Phase 8B findings-vs-inventory refactor.
+  - The report is 22 pages / 64K instead of the old 1020-page / 1.09MB finding dump.
+  - True findings are bounded and actionable.
+  - Large discovered asset sets are represented as inventory counts and capped previews.
 
 ## WeasyPrint macOS Environment Caveat
 
