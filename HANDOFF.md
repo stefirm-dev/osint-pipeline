@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 8A full CLI MVP validation.
+Current as of Phase 8B findings-vs-inventory refactor through synthetic validation.
 
 ## Project
 
@@ -19,15 +19,16 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+6448c4b refactor(reporting): summarize inventory in reports
+8bf7c78 refactor(core): preserve inventory counts in scoring
+ca9eb97 refactor(core): move discovered assets to inventory
+60bcfcb feat(core): add scan inventory models
+4a110a2 docs: record Phase 8A full CLI validation
 7dc8bf8 fix(core): allow four digit finding ids
 da19193 docs: record Phase 7E shodan validation
 984d89c docs: record Phase 7D crtsh validation
 8451a3c docs: record Phase 7C httpx validation
 8d99a1a docs: record Phase 7B theHarvester validation
-427cbef fix(theharvester): remove unsupported source
-07ea973 docs: record Phase 7A subfinder validation
-5b0645d docs: record Phase 6B rerun validation
-b82a522 docs: record Phase 6B live validation findings
 ```
 
 ## Hard Controls
@@ -58,6 +59,7 @@ b82a522 docs: record Phase 6B live validation findings
 | Phase 7D crt.sh successful-path validation | Complete in isolation with coverage limits |
 | Phase 7E Shodan module-only API validation | Complete in isolation |
 | Phase 8A full CLI MVP validation | Passed with limits after Finding ID overflow fix |
+| Phase 8B findings-vs-inventory refactor | Complete through synthetic validation; controlled full CLI rerun not yet performed |
 | HIBP validation | Deferred/not validated |
 
 ## Current Verified Baseline
@@ -88,6 +90,14 @@ After Phase 8A-1 Finding ID overflow fix:
 - `mypy core reporting` clean
 - `pytest` total: 172 passed
 - Test count increased from 163 to 172.
+
+After Phase 8B-4 reporting refactor:
+
+- `compileall main.py core modules reporting tests` OK
+- `ruff` clean
+- `mypy core reporting` clean
+- `pytest` total: 202 passed
+- Test count increased from 172 to 202 across Phase 8B.
 
 ## Phase 5 Integration Summary
 
@@ -584,6 +594,110 @@ httpx timeout for uaic.ro
 - HIBP skipped status was inferred from no HIBP key, not confirmed from extracted PDF text.
 - Repo remained clean.
 - Generated PDF remains under ignored `output/` and should not be committed.
+
+## Phase 8B Findings-vs-Inventory Refactor
+
+Status: complete through synthetic validation.
+
+Scope and goal:
+
+- Phase 8B findings-vs-inventory refactor is complete through synthetic validation.
+- Phase 8B separates true security findings from asset inventory/evidence.
+- The refactor avoids 1000-page PDFs caused by treating every discovered subdomain or Certificate Transparency entry as a finding.
+- Raw OSINT value is preserved in inventory while findings stay actionable.
+- Controlled full CLI rerun after the refactor is not yet performed.
+- Generated output artifacts remain ignored and uncommitted.
+
+Phase 8B-1 schema foundation:
+
+- Commit: `60bcfcb feat(core): add scan inventory models`
+- Added inventory item models and `ScanInventory`.
+- Added default `ScanReport.inventory`.
+- Added inventory count fields to `ScanSummary`.
+- No behavior change.
+- Verification passed: 182 tests.
+
+Phase 8B-2 aggregation refactor:
+
+- Commit: `ca9eb97 refactor(core): move discovered assets to inventory`
+- Refactored `aggregate()` so generic discovered assets populate inventory:
+  - `crtsh`
+  - Subfinder
+  - theHarvester hosts/emails/IPs
+  - normal Shodan `80`/`443` services
+  - tech fingerprints
+- DNS findings and HIBP breach findings remain true findings.
+- Shodan risky ports and records with vulnerabilities become bounded true findings.
+- Synthetic 4000-subdomain regression was added.
+- Verification passed: 192 tests.
+
+Phase 8B-3 scoring refactor:
+
+- Commit: `8bf7c78 refactor(core): preserve inventory counts in scoring`
+- `score()` rebuilds summary from true findings plus inventory.
+- Inventory counts survive scoring.
+- Inventory volume does not create findings or raise risk by itself.
+- Verification passed: 197 tests.
+
+Phase 8B-4 report refactor:
+
+- Commit: `6448c4b refactor(reporting): summarize inventory in reports`
+- Report template now separates true findings from inventory.
+- Executive summary shows true finding counts and inventory counts.
+- Findings section renders true findings only.
+- Empty findings show:
+
+```text
+No actionable findings identified.
+```
+
+- Inventory previews are capped at 100 items per inventory type.
+- Truncation text uses:
+
+```text
+Showing first N of M items.
+```
+
+- Module status remains visible.
+- Verification passed: 202 tests.
+
+Phase 8B-5 synthetic large inventory validation:
+
+- Verdict: PASS WITH LIMITS.
+- Offline synthetic validation only.
+- No live scans, APIs, full CLI validation, commits, or amendments were run.
+- Synthetic report included:
+  - 4000 subdomain inventory items
+  - 1000 certificate inventory items
+  - 250 service inventory items
+  - 250 technology inventory items
+  - 10 email inventory items
+  - 3 true findings
+- Generated artifact:
+
+```text
+output/synthetic-large-inventory/example.test-exposure-report.pdf
+```
+
+- PDF size: `67692` bytes.
+- SHA-256:
+
+```text
+753ed653da80c2027047b89f4c846cd678fdfe4133aa0666d42d9b5a70ed6538
+```
+
+- Rendered HTML inspection confirmed:
+  - domain was present
+  - authorization string was present
+  - inventory counts were present
+  - true findings were present
+  - truncation text was present
+  - first and 100th subdomain were present
+  - late subdomain `host-3999.example.test` was not present
+  - module status was present
+  - only 100 subdomain rows were previewed
+- PDF text/page-count extraction was unavailable locally because `pypdf`, `pdftotext`, and `pdfinfo` were unavailable.
+- Generated artifact remains ignored by `.gitignore` and uncommitted.
 
 ## WeasyPrint macOS Environment Caveat
 
