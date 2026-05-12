@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 8B findings-vs-inventory refactor through controlled full CLI validation.
+Current as of Phase 8C MVP release-readiness documentation pass.
 
 ## Project
 
@@ -19,6 +19,7 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 Recent relevant commits:
 
 ```text
+1c3d79a docs: record Phase 8B full CLI validation
 2c278bf docs: record Phase 8B inventory refactor
 6448c4b refactor(reporting): summarize inventory in reports
 8bf7c78 refactor(core): preserve inventory counts in scoring
@@ -61,6 +62,7 @@ da19193 docs: record Phase 7E shodan validation
 | Phase 7E Shodan module-only API validation | Complete in isolation |
 | Phase 8A full CLI MVP validation | Passed with limits after Finding ID overflow fix |
 | Phase 8B findings-vs-inventory refactor | PASS WITH LIMITS after controlled full CLI rerun |
+| Phase 8C MVP release readiness | Complete; README updated for MVP usage |
 | HIBP validation | Deferred/not validated |
 
 ## Current Verified Baseline
@@ -107,6 +109,12 @@ After Phase 8B-6 controlled full CLI validation:
 - `mypy core reporting` clean
 - `pytest` total: 202 passed in 0.79s
 - No code changes were made.
+
+After Phase 8C MVP release-readiness documentation pass:
+
+- README documents MVP purpose, authorization requirement, collector set, Shodan secret handling, HIBP deferred status, output artifact policy, and basic CLI usage.
+- Verification passed: `compileall`, `ruff`, `mypy`, and `pytest` with 202 tests passed in 0.83s.
+- No live scans, API-key calls, generated artifact changes, or core behavior changes were made.
 
 ## Phase 5 Integration Summary
 
