@@ -68,6 +68,27 @@ Acceptance criteria:
 - Documentation explains that JSON and PDF are generated artifacts and should
   not be committed from `output/` by default.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `b181c3b feat: add optional JSON report output`.
+- Behavior:
+  - PDF remains the default output.
+  - `--json` writes sibling JSON alongside the PDF.
+  - JSON path uses `output_path.with_suffix(".json")`.
+  - JSON writer lives in `reporting/generator.py`.
+  - JSON uses `schema_version` `1.0`, `artifact_type`
+    `osint_exposure_report`, and `generated_by`
+    `DiogeNIS2 OSINT Pipeline`.
+  - Full inventory is serialized, not PDF preview-limited inventory.
+  - Authorization metadata is included.
+  - API keys, environment values, and secrets are not serialized.
+- Verification:
+  - `compileall` OK.
+  - `ruff` OK.
+  - `mypy` OK.
+  - `pytest`: 212 passed in 0.82s.
+
 #### Phase 9A Proposed JSON Output Contract
 
 This contract is the design target for P1 implementation.  It should be treated
