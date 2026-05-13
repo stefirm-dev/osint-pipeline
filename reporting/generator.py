@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -119,6 +120,7 @@ def generate_json_report(report: ScanReport, output_path: Path) -> None:
         "schema_version": JSON_SCHEMA_VERSION,
         "artifact_type": JSON_ARTIFACT_TYPE,
         "generated_by": JSON_GENERATED_BY,
+        "run_manifest": _build_run_manifest(report, output_path),
         "meta": report_body["meta"],
         "summary": report_body["summary"],
         "findings": report_body["findings"],
@@ -136,6 +138,62 @@ def generate_json_report(report: ScanReport, output_path: Path) -> None:
         len(report.findings),
         output_path,
     )
+
+
+def _build_run_manifest(
+    report: ScanReport,
+    output_path: Path,
+    generated_at: str | None = None,
+) -> dict[str, object]:
+    """Return run-level metadata for a JSON report artifact.
+
+    Args:
+        report: Completed ScanReport used for the JSON artifact.
+        output_path: JSON output path. Sibling PDF filename is inferred from it.
+        generated_at: Optional fixed timestamp for deterministic tests.
+    """
+    if generated_at is None:
+        generated_at = (
+            datetime.now(UTC)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+
+    enabled_modules = [status.module_name for status in report.module_status]
+    successful_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "success"
+    ]
+    skipped_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "skipped"
+    ]
+    failed_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "failed"
+    ]
+
+    return {
+        "tool_name": JSON_GENERATED_BY,
+        "report_version": report.meta.report_version,
+        "schema_version": JSON_SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "target_domain": report.meta.client_domain,
+        "analyst": report.meta.analyst,
+        "authorized_by": report.meta.authorized_by,
+        "retention_days": report.meta.retention_days,
+        "enabled_modules": enabled_modules,
+        "successful_modules": successful_modules,
+        "skipped_modules": skipped_modules,
+        "failed_modules": failed_modules,
+        "output_artifacts": {
+            "json": output_path.name,
+            "pdf": output_path.with_suffix(".pdf").name,
+        },
+    }
 
 
 def _inventory_preview(report: ScanReport) -> dict[str, object]:

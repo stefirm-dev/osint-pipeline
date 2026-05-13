@@ -26,6 +26,7 @@ from core.models import (
 )
 from reporting.generator import (
     TEMPLATE_NAME,
+    _build_run_manifest,
     _write_pdf,
     generate_json_report,
     generate_report,
@@ -485,6 +486,35 @@ class TestGenerateReport:
 
 
 class TestGenerateJsonReport:
+    def test_build_run_manifest_with_fixed_timestamp(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "nested" / "example.com-exposure-report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        assert manifest == {
+            "tool_name": "DiogeNIS2 OSINT Pipeline",
+            "report_version": "1.0",
+            "schema_version": "1.0",
+            "generated_at": "2026-05-13T10:00:00Z",
+            "target_domain": "example.com",
+            "analyst": "test-analyst",
+            "authorized_by": "test-user",
+            "retention_days": 30,
+            "enabled_modules": ["crtsh", "shodan", "subfinder"],
+            "successful_modules": ["crtsh"],
+            "skipped_modules": ["subfinder"],
+            "failed_modules": ["shodan"],
+            "output_artifacts": {
+                "json": "example.com-exposure-report.json",
+                "pdf": "example.com-exposure-report.pdf",
+            },
+        }
+
     def test_writes_contract_shape(self, tmp_path: Path):
         report = _inventory_report()
         output = tmp_path / "out" / "report.json"
@@ -498,6 +528,7 @@ class TestGenerateJsonReport:
             "schema_version",
             "artifact_type",
             "generated_by",
+            "run_manifest",
             "meta",
             "summary",
             "findings",
@@ -507,6 +538,71 @@ class TestGenerateJsonReport:
         assert payload["schema_version"] == "1.0"
         assert payload["artifact_type"] == "osint_exposure_report"
         assert payload["generated_by"] == "DiogeNIS2 OSINT Pipeline"
+
+    def test_json_includes_run_manifest_fields_and_artifact_filenames(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        output = tmp_path / "out" / "example.com-exposure-report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        manifest = payload["run_manifest"]
+        assert manifest["tool_name"] == "DiogeNIS2 OSINT Pipeline"
+        assert manifest["report_version"] == "1.0"
+        assert manifest["schema_version"] == "1.0"
+        assert isinstance(manifest["generated_at"], str)
+        assert manifest["generated_at"].endswith("Z")
+        assert manifest["target_domain"] == "example.com"
+        assert manifest["analyst"] == "test-analyst"
+        assert manifest["authorized_by"] == "test-user"
+        assert manifest["retention_days"] == 30
+        assert manifest["enabled_modules"] == ["crtsh", "shodan", "subfinder"]
+        assert manifest["successful_modules"] == ["crtsh"]
+        assert manifest["skipped_modules"] == ["subfinder"]
+        assert manifest["failed_modules"] == ["shodan"]
+        assert manifest["output_artifacts"] == {
+            "json": "example.com-exposure-report.json",
+            "pdf": "example.com-exposure-report.pdf",
+        }
+
+    def test_run_manifest_artifacts_are_filenames_not_absolute_paths(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        output = tmp_path / "private" / "nested" / "report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        artifacts = manifest["output_artifacts"]
+        assert isinstance(artifacts, dict)
+        for artifact in artifacts.values():
+            assert isinstance(artifact, str)
+            assert artifact == Path(artifact).name
+            assert not Path(artifact).is_absolute()
+
+    def test_run_manifest_does_not_include_secret_like_values(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        serialized = json.dumps(manifest)
+        assert "shodan-key" not in serialized
+        assert "hibp-key" not in serialized
+        assert "SHODAN_API_KEY" not in serialized
+        assert "HIBP_API_KEY" not in serialized
+        assert ".env.local" not in serialized
+        assert "Traceback" not in serialized
 
     def test_serializes_scan_report_models(self, tmp_path: Path):
         report = _inventory_report()
