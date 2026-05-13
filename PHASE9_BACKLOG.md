@@ -234,6 +234,29 @@ Acceptance criteria:
 - The implementation remains deterministic enough for tests to assert stable
   fields while isolating volatile timestamps.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `b2c139a feat: add JSON run manifest metadata`.
+- Behavior:
+  - JSON artifact now includes top-level `run_manifest`.
+  - Manifest is JSON-only for now.
+  - No PDF behavior changed.
+  - No CLI behavior changed.
+  - Manifest includes `tool_name`, `report_version`, `schema_version`,
+    `generated_at`, `target_domain`, `analyst`, `authorized_by`,
+    `retention_days`, module groups, and `output_artifacts`.
+  - `generated_at` uses a UTC timestamp ending in `Z`.
+  - `output_artifacts` contains filenames only, not absolute paths.
+  - Enabled, successful, skipped, and failed module groups are derived from
+    `module_status`.
+  - API keys, environment values, and secrets are not serialized.
+- Verification:
+  - `compileall` OK.
+  - `ruff` OK.
+  - `mypy` OK.
+  - `pytest`: 216 passed in 0.84s.
+
 #### Phase 9B Proposed Run Manifest Contract
 
 This contract is the design target for P2 implementation.  Phase 9B should be
