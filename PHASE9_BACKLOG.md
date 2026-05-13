@@ -373,6 +373,110 @@ Acceptance criteria:
 - Existing recoverable failure behavior remains intact: the pipeline still
   generates a report when individual collectors fail or are skipped.
 
+#### Phase 9C Proposed Module Status and Timeout Contract
+
+This contract is the design target for P3 implementation.  Phase 9C should
+improve operator clarity through additive report/JSON metadata first; it should
+not change collector behavior, authorization controls, or CLI behavior.
+
+Purpose:
+
+- Make success, skipped, failed, and zero-result-success outcomes easier for
+  operators to understand.
+- Clarify collector timeout and configuration visibility.
+- Improve JSON/report usefulness without changing how collectors execute or how
+  recoverable failures are handled.
+
+Status semantics:
+
+- `success_with_results`: module ran successfully and produced one or more
+  result records, findings, inventory items, or evidence items.
+- `success_zero_results`: module ran successfully and returned a valid empty
+  result.  This is not a failure and should not imply missing coverage.
+- `skipped_missing_binary`: module did not run because a required local binary
+  was not installed, for example Subfinder, theHarvester, or
+  ProjectDiscovery `httpx`.
+- `skipped_missing_key`: module did not run because an optional API key was not
+  provided, for example Shodan or HIBP.
+- `skipped_no_input`: module did not run because prerequisite discovered input
+  was absent, for example HIBP when no emails were discovered.
+- `failed`: module attempted to run but failed due to upstream service errors,
+  network failures, resolver failures, timeout, malformed response, or module
+  exception.
+
+Proposed JSON/report fields:
+
+- Prefer adding derived JSON metadata for the first implementation rather than
+  changing the `ModuleStatus` model.
+- Keep the existing `module_status` list unchanged for backwards compatibility.
+- Add a derived JSON object, for example `module_status_summary`, that groups
+  and explains module outcomes using the semantics above.
+- Each derived entry may include:
+  - `module_name`
+  - `status`
+  - `status_detail`
+  - `reason`
+  - `duration_ms`
+  - `configured_timeout_seconds`, when known
+  - `result_count`, when it can be derived safely from the final `ScanReport`
+    or normalized module output without re-running collectors
+- Only consider extending `ModuleStatus` itself if derived metadata becomes
+  awkward, duplicated, or impossible to keep correct.
+
+Timeout and configuration visibility:
+
+- Show configured timeout values separately from `duration_ms`.
+- `duration_ms` means actual elapsed execution time for a module that attempted
+  to run.
+- `configured_timeout_seconds` means the timeout/config value used or intended
+  for that collector.
+- Include configured timeout visibility for these collectors when available:
+  - `crtsh`
+  - `subfinder`
+  - `theharvester`
+  - `tech_fingerprint` / ProjectDiscovery `httpx`
+  - `dns_recon` / DMARC lookup
+- If a timeout is not currently explicit or centrally available, represent it as
+  unknown rather than inventing a value.
+- Do not include API keys, key source details, environment variable values,
+  `.env.local` contents, or other secrets in timeout/config metadata.
+- Distinguish safe configuration facts, such as timeout seconds or binary
+  availability, from sensitive configuration facts, such as secret values.
+
+Output placement:
+
+- Add the Phase 9C status summary to JSON first.
+- PDF rendering can remain unchanged for the first implementation.
+- A compact PDF module-status explanation can be considered later if it helps
+  operators or clients read reports faster.
+- Do not add CLI flags or change CLI behavior unless explicitly approved.
+
+Testing plan:
+
+- Use offline tests only.
+- Cover success with results.
+- Cover success with zero results.
+- Cover skipped due to missing binary.
+- Cover skipped due to missing API key.
+- Cover skipped due to no discovered input.
+- Cover failed upstream, timeout, resolver, or module-exception status.
+- Assert timeout/config metadata does not include secrets, raw environment
+  values, `.env.local`, or API keys.
+- Assert existing recoverable failure behavior remains unchanged: individual
+  module failures or skips still allow report generation.
+- Assert existing `module_status` JSON remains backwards compatible if a derived
+  `module_status_summary` is added.
+
+Out of scope:
+
+- No live scans.
+- No API usage.
+- No collector behavior rewrite.
+- No authorization-control changes.
+- No secrets in logs, JSON, reports, docs, or generated artifacts.
+- No PDF change for the first pass unless explicitly approved.
+- No generated output artifacts should be committed by default.
+
 ### P4 — Sanitized Sample Report and Demo Fixture
 
 Create a safe demo fixture that shows the MVP output shape without real client
