@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -10,6 +11,7 @@ from click.testing import CliRunner
 
 import main
 from core.models import ScanReport
+from reporting.generator import generate_json_report as real_generate_json_report
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +90,7 @@ def module_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
             ]
         ),
         "generate_report": Mock(return_value=None),
+        "generate_json_report": Mock(return_value=None),
         "which": Mock(return_value="/usr/bin/mock-binary"),
     }
 
@@ -182,6 +185,7 @@ def test_happy_path_with_api_keys(
         ["api.example.com", "portal.example.com", "www.example.com"],
     )
     module_mocks["generate_report"].assert_called_once()
+    module_mocks["generate_json_report"].assert_not_called()
 
     report = _report_from_generate_report(module_mocks["generate_report"])
     output_path = module_mocks["generate_report"].call_args.args[1]
@@ -198,6 +202,135 @@ def test_happy_path_with_api_keys(
         "hibp": "success",
         "tech_fingerprint": "success",
     }
+
+
+def test_default_mode_does_not_call_json_writer(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    module_mocks["generate_json_report"].assert_not_called()
+
+
+def test_json_flag_writes_sibling_json_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--json",
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    module_mocks["generate_json_report"].assert_called_once_with(
+        report,
+        tmp_path / "example.com-exposure-report.json",
+    )
+    assert "JSON report generated:" in result.output
+
+
+def test_json_writer_failure_is_fatal_when_json_requested(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["generate_json_report"].side_effect = RuntimeError(
+        "JSON generation failed"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--json",
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)
+    assert str(result.exception) == "JSON generation failed"
+    module_mocks["generate_report"].assert_called_once()
+    module_mocks["generate_json_report"].assert_called_once()
+
+
+def test_json_writer_failure_is_not_relevant_without_json_flag(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["generate_json_report"].side_effect = RuntimeError(
+        "JSON generation failed"
+    )
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    module_mocks["generate_json_report"].assert_not_called()
+
+
+def test_json_output_does_not_serialize_cli_api_keys(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    module_mocks["generate_json_report"].side_effect = real_generate_json_report
+
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--json",
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(
+        (tmp_path / "example.com-exposure-report.json").read_text(encoding="utf-8")
+    )
+    serialized = json.dumps(payload)
+    assert "shodan-key" not in serialized
+    assert "hibp-key" not in serialized
+    assert payload["meta"]["authorized_by"] == "Written authorization from Test User"
 
 
 def test_explicit_template_dir_passed_to_generate_report(

@@ -28,7 +28,7 @@ from modules.shodan_recon import run_shodan
 from modules.subfinder import run_subfinder
 from modules.tech_fingerprint import run_tech_fingerprint
 from modules.theharvester import run_theharvester
-from reporting.generator import generate_report
+from reporting.generator import generate_json_report, generate_report
 
 DEFAULT_TEMPLATE_DIR = Path(__file__).resolve().parent / "reporting" / "templates"
 
@@ -232,6 +232,12 @@ def _report_path(output_dir: Path, domain: str) -> Path:
     show_default=True,
     help="Directory containing the report template",
 )
+@click.option(
+    "--json",
+    "json_output",
+    is_flag=True,
+    help="Write JSON report alongside PDF",
+)
 @click.option("--shodan-api-key", default=None, help="Shodan API key")
 @click.option("--hibp-api-key", default=None, help="Have I Been Pwned API key")
 def scan(
@@ -242,6 +248,7 @@ def scan(
     retention_days: int,
     analyst: str,
     template_dir: Path,
+    json_output: bool,
     shodan_api_key: str | None,
     hibp_api_key: str | None,
 ) -> None:
@@ -336,6 +343,10 @@ def scan(
 
     output_path = _report_path(output, domain)
     generate_report(report, output_path, template_dir)
+    if json_output:
+        json_path = output_path.with_suffix(".json")
+        generate_json_report(report, json_path)
+        click.echo(f"JSON report generated: {json_path}")
     click.echo(f"Report generated: {output_path}")
 
 

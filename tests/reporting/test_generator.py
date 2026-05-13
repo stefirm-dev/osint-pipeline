@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from datetime import date
@@ -23,7 +24,12 @@ from core.models import (
     SubdomainInventoryItem,
     TechnologyInventoryItem,
 )
-from reporting.generator import TEMPLATE_NAME, _write_pdf, generate_report
+from reporting.generator import (
+    TEMPLATE_NAME,
+    _write_pdf,
+    generate_json_report,
+    generate_report,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -471,6 +477,85 @@ class TestGenerateReport:
         assert "crtsh" in html
         assert "shodan" in html
         assert "subfinder" in html
+
+
+# ---------------------------------------------------------------------------
+# generate_json_report tests
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateJsonReport:
+    def test_writes_contract_shape(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "out" / "report.json"
+
+        generate_json_report(report, output)
+
+        text = output.read_text(encoding="utf-8")
+        payload = json.loads(text)
+        assert text.endswith("\n")
+        assert set(payload) == {
+            "schema_version",
+            "artifact_type",
+            "generated_by",
+            "meta",
+            "summary",
+            "findings",
+            "inventory",
+            "module_status",
+        }
+        assert payload["schema_version"] == "1.0"
+        assert payload["artifact_type"] == "osint_exposure_report"
+        assert payload["generated_by"] == "DiogeNIS2 OSINT Pipeline"
+
+    def test_serializes_scan_report_models(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["meta"] == report.meta.model_dump(mode="json")
+        assert payload["summary"] == report.summary.model_dump(mode="json")
+        assert payload["findings"] == [
+            finding.model_dump(mode="json") for finding in report.findings
+        ]
+        assert payload["inventory"] == report.inventory.model_dump(mode="json")
+        assert payload["module_status"] == [
+            status.model_dump(mode="json") for status in report.module_status
+        ]
+
+    def test_includes_authorized_by(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["meta"]["authorized_by"] == "test-user"
+
+    def test_json_inventory_is_not_preview_limited(self, tmp_path: Path):
+        report = _inventory_report(subdomain_count=150)
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        subdomains = payload["inventory"]["subdomains"]
+        assert len(subdomains) == 150
+        assert subdomains[0]["host"] == "host-0000.example.com"
+        assert subdomains[99]["host"] == "host-0099.example.com"
+        assert subdomains[100]["host"] == "host-0100.example.com"
+        assert subdomains[149]["host"] == "host-0149.example.com"
+
+    def test_creates_output_directory(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "deeply" / "nested" / "report.json"
+        assert not output.parent.exists()
+
+        generate_json_report(report, output)
+
+        assert output.is_file()
 
 
 # ---------------------------------------------------------------------------

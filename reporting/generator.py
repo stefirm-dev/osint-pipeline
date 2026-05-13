@@ -7,6 +7,7 @@ remains importable when native libraries (pango, cairo) are absent.
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -19,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_NAME = "exposure_report.html"
 INVENTORY_PREVIEW_LIMIT = 100
+JSON_SCHEMA_VERSION = "1.0"
+JSON_ARTIFACT_TYPE = "osint_exposure_report"
+JSON_GENERATED_BY = "DiogeNIS2 OSINT Pipeline"
 
 
 def generate_report(
@@ -92,6 +96,44 @@ def generate_report(
         "PDF report written: %d findings, risk=%s → %s",
         len(report.findings),
         risk_rating,
+        output_path,
+    )
+
+
+def generate_json_report(report: ScanReport, output_path: Path) -> None:
+    """Write *report* as a machine-readable JSON artifact.
+
+    Args:
+        report: The completed ScanReport with scored findings.
+        output_path: Destination path for the generated JSON.
+    """
+    logger.info(
+        "Generating JSON report for %s → %s",
+        report.meta.client_domain,
+        output_path,
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    report_body = report.model_dump(mode="json")
+    payload = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "artifact_type": JSON_ARTIFACT_TYPE,
+        "generated_by": JSON_GENERATED_BY,
+        "meta": report_body["meta"],
+        "summary": report_body["summary"],
+        "findings": report_body["findings"],
+        "inventory": report_body["inventory"],
+        "module_status": report_body["module_status"],
+    }
+
+    output_path.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    logger.info(
+        "JSON report written: %d findings → %s",
+        len(report.findings),
         output_path,
     )
 
