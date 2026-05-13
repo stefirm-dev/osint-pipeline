@@ -234,6 +234,103 @@ Acceptance criteria:
 - The implementation remains deterministic enough for tests to assert stable
   fields while isolating volatile timestamps.
 
+#### Phase 9B Proposed Run Manifest Contract
+
+This contract is the design target for P2 implementation.  Phase 9B should be
+an additive metadata layer: do not redesign `ScanReport`, change collectors,
+alter authorization controls, or change CLI behavior.
+
+Purpose:
+
+- Make each run auditable without requiring operators to infer context from the
+  PDF filename, terminal output, or local notes.
+- Make generated artifacts easier to compare across repeated authorized runs.
+- Support future dashboard, history, or evidence-ingestion workflows that need
+  stable run-level metadata.
+
+Manifest placement:
+
+- Add the manifest to the JSON artifact first.
+- Proposed top-level JSON location: add a new key named `run_manifest`.
+- Optionally render a compact manifest block in the PDF later, after the JSON
+  contract is validated.
+- Do not create a separate manifest file in the first implementation unless a
+  concrete operator workflow justifies another generated artifact.
+
+Proposed JSON shape:
+
+```text
+{
+  "schema_version": "1.0",
+  "artifact_type": "osint_exposure_report",
+  "generated_by": "DiogeNIS2 OSINT Pipeline",
+  "run_manifest": { ... },
+  "meta": { ... },
+  "summary": { ... },
+  "findings": [ ... ],
+  "inventory": { ... },
+  "module_status": [ ... ]
+}
+```
+
+Proposed `run_manifest` fields:
+
+- `tool_name`: stable product/tool name, for example
+  `DiogeNIS2 OSINT Pipeline`.
+- `tool_version` or `report_version`: use the existing report version if no
+  separate package/tool version exists yet.
+- `schema_version`: JSON schema version, initially `1.0`.
+- `generated_at`: timestamp for when the JSON artifact was generated.
+- `target_domain`: normalized assessed domain.
+- `analyst`: analyst value from scan metadata.
+- `authorized_by`: authorization attestation from scan metadata.
+- `retention_days`: retention period from scan metadata.
+- `enabled_modules`: module names that were eligible to run in this invocation.
+- `successful_modules`: module names with `success` status.
+- `skipped_modules`: module names with `skipped` status.
+- `failed_modules`: module names with `failed` status.
+- `output_artifacts`: generated artifact names, such as the PDF and JSON
+  filenames, without local absolute paths by default.
+- `notes` or `limitations`: optional short, client-safe notes for known
+  limitations, if needed.
+
+Privacy and safety considerations:
+
+- `authorized_by` is included because it is required scan metadata and already
+  appears in the PDF and JSON `meta` block.
+- Treat `authorized_by` as sensitive because it may include a person's name,
+  role, organization, approval source, or approval date.
+- Do not include API keys.
+- Do not include raw environment variables.
+- Do not include `.env.local` contents.
+- Do not include shell history.
+- Do not include local absolute paths unless explicitly justified by a later
+  operator workflow.
+- Do not include stack traces.
+- Do not include raw third-party API responses.
+
+Testing plan:
+
+- Add offline synthetic `ScanReport` tests for manifest construction.
+- Add a JSON contract test proving `run_manifest` exists at the top level.
+- Use deterministic timestamp handling, preferably an injectable clock or fixed
+  timestamp parameter, so tests do not depend on wall-clock time.
+- Cover module grouping for successful, skipped, and failed modules.
+- Assert output artifact entries are filenames or otherwise path-safe values by
+  default.
+- Add tests proving API-key-shaped values, environment values, and secret-like
+  inputs are not serialized into `run_manifest`.
+
+Backwards compatibility expectations:
+
+- Existing JSON keys remain unchanged.
+- Adding `run_manifest` is additive.
+- Existing PDF behavior should not change in the first Phase 9B implementation
+  unless explicitly chosen.
+- CLI behavior should not change.
+- Existing `ScanReport`, collector, scoring, and authorization behavior should
+  remain unchanged.
+
 ### P3 — Module Status and Timeout Clarity
 
 Improve operator visibility into collector execution status and timeout/config
