@@ -373,6 +373,37 @@ Acceptance criteria:
 - Existing recoverable failure behavior remains intact: the pipeline still
   generates a report when individual collectors fail or are skipped.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `8305149 feat: add JSON module status summary`.
+- Behavior:
+  - JSON artifact now includes top-level `module_status_summary`.
+  - Existing `module_status` JSON remains unchanged.
+  - Summary is JSON-only for now.
+  - No PDF behavior changed.
+  - No CLI behavior changed.
+  - No `ModuleStatus` model change.
+  - Module entries include `module_name`, `status`, `status_detail`, `reason`,
+    `duration_ms`, and `configured_timeout_seconds`.
+  - Counts include `success`, `failed`, `skipped`, `success_with_results`,
+    `success_zero_results`, `skipped_missing_binary`, `skipped_missing_key`,
+    `skipped_no_input`, and `generic_success`.
+  - Successful modules use conservative `generic_success` unless richer result
+    inference is safely available later.
+  - `configured_timeout_seconds` is included but currently `null` because
+    timeout config is not centrally available in `ScanReport`.
+  - Unsafe reason strings containing obvious secret/debug fragments are replaced
+    with a safe placeholder.
+- Limitation:
+  - The safety filter is a simple substring guard, not a full secret scanner.
+  - Result counts are intentionally not inferred yet.
+- Verification:
+  - `compileall` OK.
+  - `ruff` OK.
+  - `mypy` OK.
+  - `pytest`: 219 passed in 3.08s.
+
 #### Phase 9C Proposed Module Status and Timeout Contract
 
 This contract is the design target for P3 implementation.  Phase 9C should
