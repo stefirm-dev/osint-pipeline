@@ -686,6 +686,42 @@ Acceptance criteria:
   key and approved use case.
 - Tests remain offline and use mocked responses only.
 
+#### Phase 9F Proposed HIBP Decision
+
+Decision:
+
+- HIBP remains deferred after MVP / Phase 9.
+- No HIBP validation has been completed.
+- Operators should not configure HIBP for MVP runs.
+- HIBP should not be marketed as an available validated collector.
+
+Rationale:
+
+- HIBP involves privacy-sensitive email breach lookups.
+- HIBP may require paid/API access and rate-limit considerations.
+- HIBP requires explicit client authorization and careful data handling.
+- HIBP is not needed for the current OSINT Exposure Report MVP.
+
+Future acceptance criteria if HIBP is later reactivated:
+
+- Explicit approval is recorded before any implementation or validation work.
+- Paid/API terms are reviewed.
+- Privacy and data-handling requirements are documented.
+- Rate limits are documented.
+- Tests remain offline and use mocked responses only.
+- No real email testing occurs without explicit authorization.
+- Report wording clearly distinguishes breached accounts from non-breached
+  accounts.
+- HIBP remains optional and disabled unless both a key and approved use case are
+  present.
+
+Documentation constraints:
+
+- Do not imply HIBP is validated.
+- Do not request HIBP keys for MVP.
+- Keep HIBP separate from Shodan.
+- Do not include HIBP secrets or key examples in docs.
+
 ### P7 — Package Metadata and Public Release Cleanup
 
 Prepare the project for a future public package/release review without changing
