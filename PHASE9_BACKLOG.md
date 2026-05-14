@@ -643,6 +643,33 @@ Acceptance criteria:
   of the MVP collector set.
 - No secret values or key-shaped examples are included.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `82d34b5 docs: clarify Shodan secret handling`.
+- Behavior:
+  - README Secrets section now prefers macOS Keychain for Shodan keys.
+  - README records the Phase 8B limitation that Codex could not see the local
+    Keychain item.
+  - README documents ignored `.env.local` as an acceptable fallback when
+    Keychain access is unavailable.
+  - README states `.env.local`, `.env`, `.env.*`, and `*.env` are ignored by
+    git.
+  - README clarifies that missing Shodan key means Shodan is skipped, not
+    failed.
+  - README clarifies that skipped Shodan means Shodan coverage was not validated
+    for that run.
+  - README clarifies HIBP is separate from Shodan and deferred/not validated for
+    the MVP collector set.
+  - README warns not to print keys, `cat .env.local`, echo keys, paste keys into
+    prompts/logs/docs/screenshots/shell history/generated reports, commit
+    secrets, or inspect ignored secret files during docs work.
+  - README avoids real or fake key-shaped examples.
+- Verification:
+  - Docs-only change.
+  - Grep check for obvious forbidden literals returned no matches.
+  - No code/tests required for this docs-only change.
+
 ### P6 — HIBP Product Decision
 
 Decide whether HIBP remains deferred or becomes an optional paid integration.
