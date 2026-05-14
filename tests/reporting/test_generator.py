@@ -26,6 +26,7 @@ from core.models import (
 )
 from reporting.generator import (
     TEMPLATE_NAME,
+    _build_module_status_summary,
     _build_run_manifest,
     _write_pdf,
     generate_json_report,
@@ -486,6 +487,95 @@ class TestGenerateReport:
 
 
 class TestGenerateJsonReport:
+    def test_build_module_status_summary_entries_and_counts(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            module_status=[
+                ModuleStatus(
+                    module_name="crtsh",
+                    status="success",
+                    duration_ms=42,
+                ),
+                ModuleStatus(
+                    module_name="subfinder",
+                    status="skipped",
+                    error_message="subfinder binary not installed",
+                ),
+                ModuleStatus(
+                    module_name="shodan",
+                    status="skipped",
+                    error_message="No Shodan API key",
+                ),
+                ModuleStatus(
+                    module_name="hibp",
+                    status="skipped",
+                    error_message="No discovered emails",
+                ),
+                ModuleStatus(
+                    module_name="dns_recon",
+                    status="failed",
+                    error_message="Resolver timeout",
+                    duration_ms=250,
+                ),
+            ],
+        )
+
+        summary = _build_module_status_summary(report)
+
+        assert summary["entries"] == [
+            {
+                "module_name": "crtsh",
+                "status": "success",
+                "status_detail": "generic_success",
+                "reason": "Module completed successfully.",
+                "duration_ms": 42,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "subfinder",
+                "status": "skipped",
+                "status_detail": "skipped_missing_binary",
+                "reason": "subfinder binary not installed",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "shodan",
+                "status": "skipped",
+                "status_detail": "skipped_missing_key",
+                "reason": "No Shodan API key",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "hibp",
+                "status": "skipped",
+                "status_detail": "skipped_no_input",
+                "reason": "No discovered emails",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "dns_recon",
+                "status": "failed",
+                "status_detail": "failed",
+                "reason": "Resolver timeout",
+                "duration_ms": 250,
+                "configured_timeout_seconds": None,
+            },
+        ]
+        assert summary["counts"] == {
+            "success": 1,
+            "failed": 1,
+            "skipped": 3,
+            "success_with_results": 0,
+            "success_zero_results": 0,
+            "skipped_missing_binary": 1,
+            "skipped_missing_key": 1,
+            "skipped_no_input": 1,
+            "generic_success": 1,
+        }
+
     def test_build_run_manifest_with_fixed_timestamp(self, tmp_path: Path):
         report = _inventory_report()
         output = tmp_path / "nested" / "example.com-exposure-report.json"
@@ -529,6 +619,7 @@ class TestGenerateJsonReport:
             "artifact_type",
             "generated_by",
             "run_manifest",
+            "module_status_summary",
             "meta",
             "summary",
             "findings",
@@ -538,6 +629,52 @@ class TestGenerateJsonReport:
         assert payload["schema_version"] == "1.0"
         assert payload["artifact_type"] == "osint_exposure_report"
         assert payload["generated_by"] == "DiogeNIS2 OSINT Pipeline"
+
+    def test_json_includes_module_status_summary(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        summary = payload["module_status_summary"]
+        assert summary["entries"] == [
+            {
+                "module_name": "crtsh",
+                "status": "success",
+                "status_detail": "generic_success",
+                "reason": "Module completed successfully.",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "shodan",
+                "status": "failed",
+                "status_detail": "failed",
+                "reason": "No results returned",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "subfinder",
+                "status": "skipped",
+                "status_detail": "skipped",
+                "reason": "Module did not run",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+        ]
+        assert summary["counts"] == {
+            "success": 1,
+            "failed": 1,
+            "skipped": 1,
+            "success_with_results": 0,
+            "success_zero_results": 0,
+            "skipped_missing_binary": 0,
+            "skipped_missing_key": 0,
+            "skipped_no_input": 0,
+            "generic_success": 1,
+        }
 
     def test_json_includes_run_manifest_fields_and_artifact_filenames(
         self, tmp_path: Path
@@ -603,6 +740,37 @@ class TestGenerateJsonReport:
         assert "HIBP_API_KEY" not in serialized
         assert ".env.local" not in serialized
         assert "Traceback" not in serialized
+
+    def test_module_status_summary_omits_secret_like_reason_values(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            module_status=[
+                ModuleStatus(
+                    module_name="shodan",
+                    status="failed",
+                    error_message=(
+                        "Traceback with SHODAN_API_KEY=shodan-key from .env.local"
+                    ),
+                    duration_ms=10,
+                ),
+                ModuleStatus(
+                    module_name="hibp",
+                    status="skipped",
+                    error_message="HIBP_API_KEY=hibp-key",
+                ),
+            ],
+        )
+
+        summary = _build_module_status_summary(report)
+
+        serialized = json.dumps(summary)
+        assert "shodan-key" not in serialized
+        assert "hibp-key" not in serialized
+        assert "SHODAN_API_KEY" not in serialized
+        assert "HIBP_API_KEY" not in serialized
+        assert ".env.local" not in serialized
+        assert "Traceback" not in serialized
+        assert "Status detail omitted for safety." in serialized
 
     def test_serializes_scan_report_models(self, tmp_path: Path):
         report = _inventory_report()

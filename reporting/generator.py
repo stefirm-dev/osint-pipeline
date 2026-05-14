@@ -121,6 +121,7 @@ def generate_json_report(report: ScanReport, output_path: Path) -> None:
         "artifact_type": JSON_ARTIFACT_TYPE,
         "generated_by": JSON_GENERATED_BY,
         "run_manifest": _build_run_manifest(report, output_path),
+        "module_status_summary": _build_module_status_summary(report),
         "meta": report_body["meta"],
         "summary": report_body["summary"],
         "findings": report_body["findings"],
@@ -194,6 +195,81 @@ def _build_run_manifest(
             "pdf": output_path.with_suffix(".pdf").name,
         },
     }
+
+
+def _build_module_status_summary(report: ScanReport) -> dict[str, object]:
+    """Return derived, operator-friendly module status metadata."""
+    counts = {
+        "success": 0,
+        "failed": 0,
+        "skipped": 0,
+        "success_with_results": 0,
+        "success_zero_results": 0,
+        "skipped_missing_binary": 0,
+        "skipped_missing_key": 0,
+        "skipped_no_input": 0,
+        "generic_success": 0,
+    }
+    entries: list[dict[str, object]] = []
+
+    for status in report.module_status:
+        counts[status.status] += 1
+        reason = _module_status_reason(status.error_message, status.status)
+        status_detail = _module_status_detail(status.status, status.error_message)
+        if status_detail in counts and status_detail != status.status:
+            counts[status_detail] += 1
+
+        entries.append(
+            {
+                "module_name": status.module_name,
+                "status": status.status,
+                "status_detail": status_detail,
+                "reason": reason,
+                "duration_ms": status.duration_ms,
+                "configured_timeout_seconds": None,
+            }
+        )
+
+    return {"entries": entries, "counts": counts}
+
+
+def _module_status_detail(status: str, error_message: str | None) -> str:
+    """Return conservative detail for an existing module status."""
+    reason = error_message or ""
+    if status == "failed":
+        return "failed"
+    if status == "skipped":
+        if "binary not installed" in reason:
+            return "skipped_missing_binary"
+        if "No Shodan API key" in reason or "No HIBP API key" in reason:
+            return "skipped_missing_key"
+        if "No discovered emails" in reason:
+            return "skipped_no_input"
+        return "skipped"
+    if status == "success":
+        return "generic_success"
+    return status
+
+
+def _module_status_reason(error_message: str | None, status: str) -> str:
+    """Return a concise status reason without obvious secret/debug strings."""
+    if status == "success":
+        return "Module completed successfully."
+
+    if not error_message:
+        return "No additional status detail provided."
+
+    risky_fragments = (
+        "Traceback",
+        ".env.local",
+        "SHODAN_API_KEY",
+        "HIBP_API_KEY",
+        "shodan-key",
+        "hibp-key",
+    )
+    if any(fragment in error_message for fragment in risky_fragments):
+        return "Status detail omitted for safety."
+    return error_message
 
 
 def _inventory_preview(report: ScanReport) -> dict[str, object]:
