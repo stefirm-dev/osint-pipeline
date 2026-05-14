@@ -792,3 +792,43 @@ Rationale:
   subjective.
 
 Implementation should remain explicitly out of scope for this planning commit.
+
+## Phase 9 Closeout
+
+Phase 9 is complete locally on `phase-9-backlog`.
+
+HEAD: `d41ea96 docs: record Phase 9G package cleanup completion`.
+
+Final verification:
+
+- `compileall` OK.
+- `ruff` OK.
+- `mypy` OK.
+- `pytest`: 224 passed in 0.86s.
+
+Completed items:
+
+- 9A JSON output alongside PDF.
+- 9B JSON run manifest.
+- 9C JSON module status summary.
+- 9D sanitized demo fixture.
+- 9E Shodan/secret docs.
+- 9F HIBP deferred decision.
+- 9G package metadata cleanup.
+
+Not performed:
+
+- No live scans.
+- No API keys used.
+- No generated output artifacts committed.
+- No package publishing.
+- No tag creation.
+- No push.
+- No merge.
+
+Follow-up before public release:
+
+- Add/verify `LICENSE` file.
+- Independently verify wheel/sdist contents.
+- Decide whether to push/merge `phase-9-backlog`.
+- Decide whether to tag a post-MVP Phase 9 checkpoint.
