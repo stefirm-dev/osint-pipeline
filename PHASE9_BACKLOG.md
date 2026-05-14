@@ -524,6 +524,79 @@ Acceptance criteria:
 - Documentation explains how to regenerate the demo locally.
 - Tests cover fixture loading and report rendering paths without network calls.
 
+#### Phase 9D Proposed Sanitized Demo Fixture Contract
+
+This contract is the design target for P4 implementation.  Phase 9D should
+provide safe, deterministic demo data without invoking OSINT modules or
+generating committed report artifacts by default.
+
+Purpose:
+
+- Provide safe demo data for screenshots, local demonstrations, and future
+  documentation.
+- Avoid real client, customer, third-party, organization, or person data.
+- Allow offline PDF and JSON generation from deterministic fixture data.
+- Exercise enough of the report surface to demonstrate findings, inventory,
+  module statuses, `run_manifest`, and `module_status_summary` behavior.
+
+Artifact policy:
+
+- Commit synthetic fixture source data only.
+- Do not commit generated PDFs or JSON by default.
+- Generated demo artifacts should be written under `output/` and remain ignored
+  by git.
+- Sample generated artifacts may be committed later only after a deliberate
+  policy decision that defines review, sanitization, regeneration, and update
+  rules.
+
+Fixture requirements:
+
+- Use a clearly synthetic domain, for example `example.test`.
+- Use a clearly synthetic authorization string, for example
+  `Synthetic demo authorization for offline fixture only`.
+- Do not include real email addresses.
+- Do not include real public IP addresses.
+- Do not include real vulnerabilities, CVEs, breached accounts, organizations,
+  clients, employees, or personal names.
+- Use deterministic findings, inventory, module statuses, and metadata.
+- Include enough synthetic data to demonstrate high, medium, and informational
+  findings.
+- Include enough synthetic inventory to demonstrate inventory summaries and PDF
+  preview behavior without creating a huge fixture.
+- Ensure derived JSON metadata such as `run_manifest` and
+  `module_status_summary` remains deterministic enough for tests.
+
+Implementation direction:
+
+- Prefer storing the fixture source under `tests/fixtures` or
+  `examples/fixtures`.
+- Add an offline helper or script only if it materially improves regeneration or
+  documentation; do not add one just for convenience.
+- Build the demo `ScanReport` from fixture data in memory.
+- Do not invoke OSINT modules.
+- Do not perform live network requests.
+- Do not use Shodan, HIBP, or any API keys.
+
+Testing plan:
+
+- Load the fixture offline.
+- Build a `ScanReport` from the fixture.
+- Generate JSON and PDF into `tmp_path` only.
+- Assert fixture content contains no real-domain, real-client, real-person,
+  real-email, public-IP, or secret-like values.
+- Assert generated JSON includes the expected synthetic metadata, findings,
+  inventory, `run_manifest`, and `module_status_summary`.
+- Assert generated artifacts are not committed and remain outside tracked
+  output paths.
+
+Out of scope:
+
+- No live scans.
+- No real domains.
+- No generated artifact commits.
+- No public marketing sample yet.
+- No package publishing.
+
 ### P5 — Shodan and Secret Setup Documentation
 
 Clarify the preferred Shodan secret setup after the Keychain visibility issue
