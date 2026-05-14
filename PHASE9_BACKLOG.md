@@ -739,6 +739,34 @@ Acceptance criteria:
   expectations.
 - No package publishing, tag creation, or push occurs without explicit approval.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `9d327af chore: clean package metadata for public release`.
+- Behavior:
+  - `pyproject.toml` placeholder author metadata replaced with Stefan /
+    `stefirm-dev` maintainer metadata.
+  - `readme = "README.md"` added.
+  - Basic Python/license/audience/security classifiers added.
+  - Repository URL added.
+  - Package/distribution name left unchanged as `osint-pipeline`.
+  - Hatch build include config updated to include `main.py`, `core`, `modules`,
+    and `reporting`.
+  - Hatch excludes added for `output`, env files, secrets, and common caches.
+  - CI mypy command updated from core-only to `mypy core reporting`.
+- Verification:
+  - `compileall` OK.
+  - `ruff` OK.
+  - `mypy` OK.
+  - `pytest`: 224 passed in 1.32s.
+  - Safe build check skipped because `build` module is not installed and no new
+    packages were installed.
+- Limitations / follow-up:
+  - Wheel/sdist contents have not been independently verified yet.
+  - No `LICENSE` file was found by `git ls-files`, so add/verify a `LICENSE`
+    file before any public release.
+  - No package publishing, tag creation, push, or public release was performed.
+
 ## Priority Order
 
 1. P1 — JSON output alongside PDF.
