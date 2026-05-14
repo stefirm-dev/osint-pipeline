@@ -524,6 +524,35 @@ Acceptance criteria:
 - Documentation explains how to regenerate the demo locally.
 - Tests cover fixture loading and report rendering paths without network calls.
 
+Implementation note:
+
+- Status: implemented locally.
+- Commit: `516a12d test: add sanitized demo report fixture`.
+- Behavior:
+  - Added `tests/fixtures/demo_report.json`.
+  - Fixture is serialized `ScanReport`-compatible JSON.
+  - Fixture contains only `ScanReport` body fields: `meta`, `findings`,
+    `summary`, `module_status`, and `inventory`.
+  - Fixture does not include generated wrapper keys such as `schema_version`,
+    `artifact_type`, `generated_by`, `run_manifest`, or
+    `module_status_summary`.
+  - Domain is `example.test`.
+  - Authorization string is synthetic.
+  - Emails are empty.
+  - IP usage is limited to TEST-NET documentation range `192.0.2.0/24`.
+  - Includes synthetic HIGH, MEDIUM, and INFO findings.
+  - Includes small synthetic inventory.
+  - Includes success, skipped, and failed module statuses.
+  - Tests load the fixture offline.
+  - Tests generate JSON/PDF only into `tmp_path`.
+  - PDF generation uses mocked writer.
+  - No generated PDFs/JSON are committed.
+- Verification:
+  - `compileall` OK.
+  - `ruff` OK.
+  - `mypy` OK.
+  - `pytest`: 224 passed in 0.99s.
+
 #### Phase 9D Proposed Sanitized Demo Fixture Contract
 
 This contract is the design target for P4 implementation.  Phase 9D should
