@@ -1,0 +1,177 @@
+{
+  "meta": {
+    "client_domain": "example.test",
+    "scan_date": "2026-05-14",
+    "analyst": "Synthetic Demo Analyst",
+    "report_version": "1.0",
+    "authorized_by": "Synthetic demo authorization for offline fixture only",
+    "retention_days": 30
+  },
+  "findings": [
+    {
+      "id": "FIND-001",
+      "category": "email_security",
+      "title": "Synthetic missing DMARC policy",
+      "severity": "HIGH",
+      "sources": ["dns_recon"],
+      "affected_asset": "example.test",
+      "evidence": "Synthetic DNS fixture shows no enforcement policy for _dmarc.example.test.",
+      "nis2_relevance": "Synthetic control mapping for email security",
+      "recommendation": "Publish a DMARC policy with enforcement after validating mail flow."
+    },
+    {
+      "id": "FIND-002",
+      "category": "exposed_service",
+      "title": "Synthetic admin portal exposed",
+      "severity": "MEDIUM",
+      "sources": ["tech_fingerprint"],
+      "affected_asset": "admin.example.test",
+      "evidence": "Synthetic technology inventory lists an admin portal returning HTTP 200.",
+      "nis2_relevance": "Synthetic control mapping for exposure management",
+      "recommendation": "Restrict administrative interfaces to trusted access paths."
+    },
+    {
+      "id": "FIND-003",
+      "category": "cert_issue",
+      "title": "Synthetic certificate inventory observation",
+      "severity": "INFO",
+      "sources": ["crtsh"],
+      "affected_asset": "portal.example.test",
+      "evidence": "Synthetic certificate inventory contains portal.example.test.",
+      "nis2_relevance": null,
+      "recommendation": "Review certificate inventory during normal asset governance."
+    }
+  ],
+  "summary": {
+    "total_findings": 3,
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 1,
+    "subdomains_found": 4,
+    "emails_found": 0,
+    "leaked_credentials": 0,
+    "open_ports": 1,
+    "inventory_subdomain_count": 4,
+    "inventory_certificate_count": 2,
+    "inventory_service_count": 1,
+    "inventory_technology_count": 2,
+    "inventory_email_count": 0,
+    "inventory_evidence_count": 2
+  },
+  "module_status": [
+    {
+      "module_name": "crtsh",
+      "status": "success",
+      "error_message": null,
+      "duration_ms": 120
+    },
+    {
+      "module_name": "dns_recon",
+      "status": "success",
+      "error_message": null,
+      "duration_ms": 45
+    },
+    {
+      "module_name": "shodan",
+      "status": "skipped",
+      "error_message": "Optional passive service inventory not configured for demo fixture",
+      "duration_ms": null
+    },
+    {
+      "module_name": "tech_fingerprint",
+      "status": "failed",
+      "error_message": "Synthetic upstream timeout for demo fixture",
+      "duration_ms": 3000
+    }
+  ],
+  "inventory": {
+    "subdomains": [
+      {
+        "host": "portal.example.test",
+        "sources": ["crtsh"],
+        "first_seen": "synthetic",
+        "notes": "Synthetic portal host"
+      },
+      {
+        "host": "admin.example.test",
+        "sources": ["tech_fingerprint"],
+        "first_seen": "synthetic",
+        "notes": "Synthetic admin host"
+      },
+      {
+        "host": "mail.example.test",
+        "sources": ["dns_recon"],
+        "first_seen": "synthetic",
+        "notes": "Synthetic mail host"
+      },
+      {
+        "host": "status.example.test",
+        "sources": ["crtsh"],
+        "first_seen": "synthetic",
+        "notes": "Synthetic status host"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "portal.example.test",
+        "sources": ["crtsh"],
+        "notes": "Synthetic certificate name"
+      },
+      {
+        "name": "status.example.test",
+        "sources": ["crtsh"],
+        "notes": "Synthetic certificate name"
+      }
+    ],
+    "services": [
+      {
+        "host": "portal.example.test",
+        "ip": "192.0.2.10",
+        "port": 443,
+        "transport": "tcp",
+        "product": "synthetic-web",
+        "version": "demo",
+        "sources": ["shodan"],
+        "vulns": [],
+        "timestamp": "2026-05-14T00:00:00Z"
+      }
+    ],
+    "technologies": [
+      {
+        "host": "portal.example.test",
+        "technologies": ["Synthetic Web Server"],
+        "status_code": 200,
+        "title": "Synthetic Portal",
+        "server": "synthetic-web",
+        "sources": ["tech_fingerprint"]
+      },
+      {
+        "host": "admin.example.test",
+        "technologies": ["Synthetic Admin Panel"],
+        "status_code": 200,
+        "title": "Synthetic Admin",
+        "server": "synthetic-web",
+        "sources": ["tech_fingerprint"]
+      }
+    ],
+    "emails": [],
+    "evidence": [
+      {
+        "source": "dns_recon",
+        "kind": "txt_record",
+        "value": "Synthetic SPF record present for example.test",
+        "asset": "example.test",
+        "notes": "Synthetic DNS evidence"
+      },
+      {
+        "source": "tech_fingerprint",
+        "kind": "http_title",
+        "value": "Synthetic Portal",
+        "asset": "portal.example.test",
+        "notes": "Synthetic HTTP evidence"
+      }
+    ]
+  }
+}

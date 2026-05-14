@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -36,6 +37,10 @@ from reporting.generator import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+DEMO_REPORT_FIXTURE = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "demo_report.json"
+)
 
 
 def _meta() -> ScanMetadata:
@@ -820,6 +825,94 @@ class TestGenerateJsonReport:
         generate_json_report(report, output)
 
         assert output.is_file()
+
+
+# ---------------------------------------------------------------------------
+# sanitized demo fixture tests
+# ---------------------------------------------------------------------------
+
+
+class TestDemoReportFixture:
+    def _load_demo_report(self) -> ScanReport:
+        return ScanReport.model_validate(
+            json.loads(DEMO_REPORT_FIXTURE.read_text(encoding="utf-8"))
+        )
+
+    def test_demo_fixture_loads_as_scan_report(self):
+        report = self._load_demo_report()
+
+        assert report.meta.client_domain == "example.test"
+        assert (
+            report.meta.authorized_by
+            == "Synthetic demo authorization for offline fixture only"
+        )
+        assert {finding.severity for finding in report.findings} >= {
+            "HIGH",
+            "MEDIUM",
+            "INFO",
+        }
+        assert [email.email for email in report.inventory.emails] == []
+
+    def test_demo_fixture_generates_json_into_tmp_path(self, tmp_path: Path):
+        report = self._load_demo_report()
+        output = tmp_path / "demo" / "example.test-exposure-report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert output.is_file()
+        assert output.is_relative_to(tmp_path)
+        assert "output" not in output.parts
+        assert payload["meta"]["client_domain"] == "example.test"
+        assert payload["run_manifest"]["target_domain"] == "example.test"
+        assert "run_manifest" in payload
+        assert "module_status_summary" in payload
+
+    def test_demo_fixture_generates_pdf_with_mocked_writer(self, tmp_path: Path):
+        report = self._load_demo_report()
+        output = tmp_path / "demo" / "example.test-exposure-report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        assert output.parent.is_relative_to(tmp_path)
+        assert "output" not in output.parts
+        mock_write.assert_called_once()
+        html = mock_write.call_args[0][0]
+        assert "example.test" in html
+        assert "Synthetic demo authorization for offline fixture only" in html
+
+    def test_demo_fixture_contains_no_disallowed_values(self):
+        text = DEMO_REPORT_FIXTURE.read_text(encoding="utf-8")
+        disallowed = (
+            "uaic.ro",
+            "example.com",
+            "@gmail.",
+            "@yahoo.",
+            "API_KEY",
+            "SHODAN",
+            "HIBP",
+            ".env.local",
+            "sk-",
+            "Traceback",
+            "CVE-",
+        )
+
+        for value in disallowed:
+            assert value not in text
+
+    def test_demo_fixture_ip_values_are_documentation_addresses(self):
+        text = DEMO_REPORT_FIXTURE.read_text(encoding="utf-8")
+        ip_like_values = re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text)
+
+        assert ip_like_values
+        for value in ip_like_values:
+            octets = [int(part) for part in value.split(".")]
+            assert octets[:3] == [192, 0, 2]
+            assert 0 <= octets[3] <= 255
 
 
 # ---------------------------------------------------------------------------
