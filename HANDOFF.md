@@ -1,36 +1,49 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 8C MVP release-readiness documentation pass.
+Current as of Phase 10 closeout.
 
 ## Project
 
-DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool for NIS2 external exposure assessments.
+DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool for authorized NIS2 external exposure assessments and OSINT Exposure Report consulting workflows.
 
 - Repo: `~/projects/osint-pipeline`
-- Branch: `hermes-build`
+- Branch: `phase-9-backlog`
 - Owner: Stefan (`stefirm-dev`)
 - Python: 3.11 in `.venv/`
 - CLI entry point: `osint-recon scan`
 - Reporting: Jinja2 + WeasyPrint PDF generation
 - Design source: `DESIGN.md` is historical context; this handoff reflects current implementation state.
 
+## Current Product Direction
+
+Phase 10 has pivoted from public package release prep to commercial demo and
+lead-capture prep. `v0.1.0-mvp` is an internal/source checkpoint, not a public
+package distribution release.
+
+The pipeline is currently an internal CyberCynics / DiogeNIS2 consulting and
+lead-generation support asset. Full reports are authorization-gated and
+operator-run; there is no anonymous self-serve scan workflow.
+
+Phase 10 is complete on `phase-9-backlog` once the Phase 10 closeout commit is
+committed and pushed.
+
 ## Recent Commits
 
 Recent relevant commits:
 
 ```text
-1c3d79a docs: record Phase 8B full CLI validation
-2c278bf docs: record Phase 8B inventory refactor
-6448c4b refactor(reporting): summarize inventory in reports
-8bf7c78 refactor(core): preserve inventory counts in scoring
-ca9eb97 refactor(core): move discovered assets to inventory
-60bcfcb feat(core): add scan inventory models
-4a110a2 docs: record Phase 8A full CLI validation
-7dc8bf8 fix(core): allow four digit finding ids
-da19193 docs: record Phase 7E shodan validation
-984d89c docs: record Phase 7D crtsh validation
-8451a3c docs: record Phase 7C httpx validation
-8d99a1a docs: record Phase 7B theHarvester validation
+42367e7 docs: add internal operator checklist
+8d1f2ac docs: add OSINT exposure report offer copy
+ff4e5d8 docs: add authorization-gated lead workflow
+e50ed7a docs: mark synthetic demo reports in template
+859fb60 docs: reframe project direction for lead generation
+6267ad9 docs: clarify Phase 10 commercial pivot
+0f82ca3 docs: define Phase 10 commercial demo backlog
+759f3cb docs: add Phase 9 closeout
+d41ea96 docs: record Phase 9G package cleanup completion
+9d327af chore: clean package metadata for public release
+0f593a9 docs: record Phase 9F HIBP decision
+c9a2bd1 docs: record Phase 9E secret docs completion
 ```
 
 ## Hard Controls
@@ -41,6 +54,8 @@ da19193 docs: record Phase 7E shodan validation
 - Do not run real OSINT modules or network checks without explicit approval.
 - Do not use real third-party domains without authorization.
 - Do not use API keys unless explicitly approved for the run.
+- Do not offer anonymous self-serve scans or instant reports.
+- HIBP remains deferred and not validated unless explicitly approved as a separate task.
 - Do not imply full external collector validation has happened.
 
 ## Current Phase State
@@ -63,7 +78,32 @@ da19193 docs: record Phase 7E shodan validation
 | Phase 8A full CLI MVP validation | Passed with limits after Finding ID overflow fix |
 | Phase 8B findings-vs-inventory refactor | PASS WITH LIMITS after controlled full CLI rerun |
 | Phase 8C MVP release readiness | Complete; README updated for MVP usage |
+| Phase 9 operator UX/report quality | Complete on `phase-9-backlog`, commit `759f3cb` |
+| Phase 10 commercial demo/lead capture prep | Complete once closeout is committed and pushed |
 | HIBP validation | Deferred/not validated |
+
+## Phase 10 Closeout Summary
+
+Phase 10 repositioned the project away from public package release prep and
+toward commercial demo, lead capture, and operator safety.
+
+Completed Phase 10 docs:
+
+- `README.md`: project direction reframed for internal consulting and
+  lead-generation support.
+- `reporting/templates/exposure_report.html`: synthetic demo report notice added
+  for the sanitized `example.test` fixture.
+- `docs/authorization-workflow.md`: authorization-gated prospect workflow.
+- `docs/commercial-offer-copy.md`: Romanian-first OSINT Exposure Report offer
+  copy.
+- `docs/operator-checklist.md`: internal operator checklist from intake to
+  delivery and cleanup.
+- `PHASE10_BACKLOG.md`: Phase 10 closeout.
+
+Phase 10 did not perform live scans, use API keys, inspect ignored secret files,
+commit generated `output/` artifacts, merge to `main`, create tags, or publish
+packages. Scanner behavior, collectors, authorization controls, and CLI
+semantics were not changed.
 
 ## Current Verified Baseline
 

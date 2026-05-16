@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -23,11 +25,22 @@ from core.models import (
     SubdomainInventoryItem,
     TechnologyInventoryItem,
 )
-from reporting.generator import TEMPLATE_NAME, _write_pdf, generate_report
+from reporting.generator import (
+    TEMPLATE_NAME,
+    _build_module_status_summary,
+    _build_run_manifest,
+    _write_pdf,
+    generate_json_report,
+    generate_report,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+DEMO_REPORT_FIXTURE = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "demo_report.json"
+)
 
 
 def _meta() -> ScanMetadata:
@@ -471,6 +484,439 @@ class TestGenerateReport:
         assert "crtsh" in html
         assert "shodan" in html
         assert "subfinder" in html
+
+
+# ---------------------------------------------------------------------------
+# generate_json_report tests
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateJsonReport:
+    def test_build_module_status_summary_entries_and_counts(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            module_status=[
+                ModuleStatus(
+                    module_name="crtsh",
+                    status="success",
+                    duration_ms=42,
+                ),
+                ModuleStatus(
+                    module_name="subfinder",
+                    status="skipped",
+                    error_message="subfinder binary not installed",
+                ),
+                ModuleStatus(
+                    module_name="shodan",
+                    status="skipped",
+                    error_message="No Shodan API key",
+                ),
+                ModuleStatus(
+                    module_name="hibp",
+                    status="skipped",
+                    error_message="No discovered emails",
+                ),
+                ModuleStatus(
+                    module_name="dns_recon",
+                    status="failed",
+                    error_message="Resolver timeout",
+                    duration_ms=250,
+                ),
+            ],
+        )
+
+        summary = _build_module_status_summary(report)
+
+        assert summary["entries"] == [
+            {
+                "module_name": "crtsh",
+                "status": "success",
+                "status_detail": "generic_success",
+                "reason": "Module completed successfully.",
+                "duration_ms": 42,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "subfinder",
+                "status": "skipped",
+                "status_detail": "skipped_missing_binary",
+                "reason": "subfinder binary not installed",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "shodan",
+                "status": "skipped",
+                "status_detail": "skipped_missing_key",
+                "reason": "No Shodan API key",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "hibp",
+                "status": "skipped",
+                "status_detail": "skipped_no_input",
+                "reason": "No discovered emails",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "dns_recon",
+                "status": "failed",
+                "status_detail": "failed",
+                "reason": "Resolver timeout",
+                "duration_ms": 250,
+                "configured_timeout_seconds": None,
+            },
+        ]
+        assert summary["counts"] == {
+            "success": 1,
+            "failed": 1,
+            "skipped": 3,
+            "success_with_results": 0,
+            "success_zero_results": 0,
+            "skipped_missing_binary": 1,
+            "skipped_missing_key": 1,
+            "skipped_no_input": 1,
+            "generic_success": 1,
+        }
+
+    def test_build_run_manifest_with_fixed_timestamp(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "nested" / "example.com-exposure-report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        assert manifest == {
+            "tool_name": "DiogeNIS2 OSINT Pipeline",
+            "report_version": "1.0",
+            "schema_version": "1.0",
+            "generated_at": "2026-05-13T10:00:00Z",
+            "target_domain": "example.com",
+            "analyst": "test-analyst",
+            "authorized_by": "test-user",
+            "retention_days": 30,
+            "enabled_modules": ["crtsh", "shodan", "subfinder"],
+            "successful_modules": ["crtsh"],
+            "skipped_modules": ["subfinder"],
+            "failed_modules": ["shodan"],
+            "output_artifacts": {
+                "json": "example.com-exposure-report.json",
+                "pdf": "example.com-exposure-report.pdf",
+            },
+        }
+
+    def test_writes_contract_shape(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "out" / "report.json"
+
+        generate_json_report(report, output)
+
+        text = output.read_text(encoding="utf-8")
+        payload = json.loads(text)
+        assert text.endswith("\n")
+        assert set(payload) == {
+            "schema_version",
+            "artifact_type",
+            "generated_by",
+            "run_manifest",
+            "module_status_summary",
+            "meta",
+            "summary",
+            "findings",
+            "inventory",
+            "module_status",
+        }
+        assert payload["schema_version"] == "1.0"
+        assert payload["artifact_type"] == "osint_exposure_report"
+        assert payload["generated_by"] == "DiogeNIS2 OSINT Pipeline"
+
+    def test_json_includes_module_status_summary(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        summary = payload["module_status_summary"]
+        assert summary["entries"] == [
+            {
+                "module_name": "crtsh",
+                "status": "success",
+                "status_detail": "generic_success",
+                "reason": "Module completed successfully.",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "shodan",
+                "status": "failed",
+                "status_detail": "failed",
+                "reason": "No results returned",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+            {
+                "module_name": "subfinder",
+                "status": "skipped",
+                "status_detail": "skipped",
+                "reason": "Module did not run",
+                "duration_ms": None,
+                "configured_timeout_seconds": None,
+            },
+        ]
+        assert summary["counts"] == {
+            "success": 1,
+            "failed": 1,
+            "skipped": 1,
+            "success_with_results": 0,
+            "success_zero_results": 0,
+            "skipped_missing_binary": 0,
+            "skipped_missing_key": 0,
+            "skipped_no_input": 0,
+            "generic_success": 1,
+        }
+
+    def test_json_includes_run_manifest_fields_and_artifact_filenames(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        output = tmp_path / "out" / "example.com-exposure-report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        manifest = payload["run_manifest"]
+        assert manifest["tool_name"] == "DiogeNIS2 OSINT Pipeline"
+        assert manifest["report_version"] == "1.0"
+        assert manifest["schema_version"] == "1.0"
+        assert isinstance(manifest["generated_at"], str)
+        assert manifest["generated_at"].endswith("Z")
+        assert manifest["target_domain"] == "example.com"
+        assert manifest["analyst"] == "test-analyst"
+        assert manifest["authorized_by"] == "test-user"
+        assert manifest["retention_days"] == 30
+        assert manifest["enabled_modules"] == ["crtsh", "shodan", "subfinder"]
+        assert manifest["successful_modules"] == ["crtsh"]
+        assert manifest["skipped_modules"] == ["subfinder"]
+        assert manifest["failed_modules"] == ["shodan"]
+        assert manifest["output_artifacts"] == {
+            "json": "example.com-exposure-report.json",
+            "pdf": "example.com-exposure-report.pdf",
+        }
+
+    def test_run_manifest_artifacts_are_filenames_not_absolute_paths(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        output = tmp_path / "private" / "nested" / "report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        artifacts = manifest["output_artifacts"]
+        assert isinstance(artifacts, dict)
+        for artifact in artifacts.values():
+            assert isinstance(artifact, str)
+            assert artifact == Path(artifact).name
+            assert not Path(artifact).is_absolute()
+
+    def test_run_manifest_does_not_include_secret_like_values(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        manifest = _build_run_manifest(
+            report,
+            output,
+            generated_at="2026-05-13T10:00:00Z",
+        )
+
+        serialized = json.dumps(manifest)
+        assert "shodan-key" not in serialized
+        assert "hibp-key" not in serialized
+        assert "SHODAN_API_KEY" not in serialized
+        assert "HIBP_API_KEY" not in serialized
+        assert ".env.local" not in serialized
+        assert "Traceback" not in serialized
+
+    def test_module_status_summary_omits_secret_like_reason_values(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            module_status=[
+                ModuleStatus(
+                    module_name="shodan",
+                    status="failed",
+                    error_message=(
+                        "Traceback with SHODAN_API_KEY=shodan-key from .env.local"
+                    ),
+                    duration_ms=10,
+                ),
+                ModuleStatus(
+                    module_name="hibp",
+                    status="skipped",
+                    error_message="HIBP_API_KEY=hibp-key",
+                ),
+            ],
+        )
+
+        summary = _build_module_status_summary(report)
+
+        serialized = json.dumps(summary)
+        assert "shodan-key" not in serialized
+        assert "hibp-key" not in serialized
+        assert "SHODAN_API_KEY" not in serialized
+        assert "HIBP_API_KEY" not in serialized
+        assert ".env.local" not in serialized
+        assert "Traceback" not in serialized
+        assert "Status detail omitted for safety." in serialized
+
+    def test_serializes_scan_report_models(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["meta"] == report.meta.model_dump(mode="json")
+        assert payload["summary"] == report.summary.model_dump(mode="json")
+        assert payload["findings"] == [
+            finding.model_dump(mode="json") for finding in report.findings
+        ]
+        assert payload["inventory"] == report.inventory.model_dump(mode="json")
+        assert payload["module_status"] == [
+            status.model_dump(mode="json") for status in report.module_status
+        ]
+
+    def test_includes_authorized_by(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["meta"]["authorized_by"] == "test-user"
+
+    def test_json_inventory_is_not_preview_limited(self, tmp_path: Path):
+        report = _inventory_report(subdomain_count=150)
+        output = tmp_path / "report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        subdomains = payload["inventory"]["subdomains"]
+        assert len(subdomains) == 150
+        assert subdomains[0]["host"] == "host-0000.example.com"
+        assert subdomains[99]["host"] == "host-0099.example.com"
+        assert subdomains[100]["host"] == "host-0100.example.com"
+        assert subdomains[149]["host"] == "host-0149.example.com"
+
+    def test_creates_output_directory(self, tmp_path: Path):
+        report = _inventory_report()
+        output = tmp_path / "deeply" / "nested" / "report.json"
+        assert not output.parent.exists()
+
+        generate_json_report(report, output)
+
+        assert output.is_file()
+
+
+# ---------------------------------------------------------------------------
+# sanitized demo fixture tests
+# ---------------------------------------------------------------------------
+
+
+class TestDemoReportFixture:
+    def _load_demo_report(self) -> ScanReport:
+        return ScanReport.model_validate(
+            json.loads(DEMO_REPORT_FIXTURE.read_text(encoding="utf-8"))
+        )
+
+    def test_demo_fixture_loads_as_scan_report(self):
+        report = self._load_demo_report()
+
+        assert report.meta.client_domain == "example.test"
+        assert (
+            report.meta.authorized_by
+            == "Synthetic demo authorization for offline fixture only"
+        )
+        assert {finding.severity for finding in report.findings} >= {
+            "HIGH",
+            "MEDIUM",
+            "INFO",
+        }
+        assert [email.email for email in report.inventory.emails] == []
+
+    def test_demo_fixture_generates_json_into_tmp_path(self, tmp_path: Path):
+        report = self._load_demo_report()
+        output = tmp_path / "demo" / "example.test-exposure-report.json"
+
+        generate_json_report(report, output)
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert output.is_file()
+        assert output.is_relative_to(tmp_path)
+        assert "output" not in output.parts
+        assert payload["meta"]["client_domain"] == "example.test"
+        assert payload["run_manifest"]["target_domain"] == "example.test"
+        assert "run_manifest" in payload
+        assert "module_status_summary" in payload
+
+    def test_demo_fixture_generates_pdf_with_mocked_writer(self, tmp_path: Path):
+        report = self._load_demo_report()
+        output = tmp_path / "demo" / "example.test-exposure-report.pdf"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        with patch("reporting.generator._write_pdf") as mock_write:
+            generate_report(report, output, real_template_dir)
+
+        assert output.parent.is_relative_to(tmp_path)
+        assert "output" not in output.parts
+        mock_write.assert_called_once()
+        html = mock_write.call_args[0][0]
+        assert "example.test" in html
+        assert "Synthetic demo authorization for offline fixture only" in html
+        assert "Synthetic sample report" in html
+        assert "No real company was scanned" in html
+        assert "documentation-only examples" in html
+        assert "written authorization" in html
+
+    def test_demo_fixture_contains_no_disallowed_values(self):
+        text = DEMO_REPORT_FIXTURE.read_text(encoding="utf-8")
+        disallowed = (
+            "uaic.ro",
+            "example.com",
+            "@gmail.",
+            "@yahoo.",
+            "API_KEY",
+            "SHODAN",
+            "HIBP",
+            ".env.local",
+            "sk-",
+            "Traceback",
+            "CVE-",
+        )
+
+        for value in disallowed:
+            assert value not in text
+
+    def test_demo_fixture_ip_values_are_documentation_addresses(self):
+        text = DEMO_REPORT_FIXTURE.read_text(encoding="utf-8")
+        ip_like_values = re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text)
+
+        assert ip_like_values
+        for value in ip_like_values:
+            octets = [int(part) for part in value.split(".")]
+            assert octets[:3] == [192, 0, 2]
+            assert 0 <= octets[3] <= 255
 
 
 # ---------------------------------------------------------------------------

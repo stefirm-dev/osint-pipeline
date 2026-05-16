@@ -9,6 +9,19 @@ The MVP is intended for authorized external exposure validation only. It does
 not exploit systems, authenticate to target infrastructure, or perform active
 vulnerability testing.
 
+## Current Product Direction
+
+`v0.1.0-mvp` is an internal/source checkpoint for CyberCynics / DiogeNIS2
+consulting workflows, not a public package distribution release.
+
+The pipeline is currently an internal consulting and lead-generation support
+asset for OSINT Exposure Reports. Full report generation remains
+authorization-gated and operator-run; it is not an anonymous self-serve scan
+workflow.
+
+See `docs/authorization-workflow.md` for the prospect request, approval,
+delivery, and retention workflow.
+
 ## Safety Model
 
 Every CLI scan requires an explicit authorization attestation:
@@ -44,25 +57,33 @@ explicitly approved as a separate task.
 
 ## Secrets
 
-Prefer environment variables or a local ignored `.env.local` file for secrets.
-Never commit API keys.
+Prefer macOS Keychain as the local storage path for Shodan keys. During Phase
+8B validation, Codex could not see the local Keychain item, so an ignored
+`.env.local` file is an acceptable local fallback when Keychain access is not
+available.
 
-Shodan is enabled by either:
+`.env.local`, `.env`, `.env.*`, and `*.env` are ignored by git. Treat these
+files as secret material even though they are ignored.
 
-```bash
-export SHODAN_API_KEY="..."
-```
+Shodan is enabled only when a key is available through approved CLI or
+environment setup. If no Shodan key is available, the Shodan module is skipped,
+not failed. Reports can still be generated with Shodan skipped, but Shodan
+coverage was not validated for that run.
 
-or by sourcing an ignored local file before running the CLI:
+HIBP is separate from Shodan. HIBP is deferred and not validated as part of the
+MVP collector set. Do not configure or provide HIBP keys for MVP runs unless
+HIBP validation is explicitly approved as a separate task.
 
-```bash
-set -a
-. ./.env.local
-set +a
-```
+Secret handling rules:
 
-Do not pass secrets in shell history, logs, commits, screenshots, or generated
-documentation. `.env`, `.env.local`, `.env.*`, and `*.env` are ignored by git.
+- Do not print keys.
+- Do not `cat .env.local`.
+- Do not echo keys.
+- Do not paste keys into prompts, logs, docs, screenshots, shell history, or
+  generated reports.
+- Do not commit secrets.
+- Do not inspect ignored secret files during documentation work.
+- Do not include real or fake key-shaped examples in docs.
 
 ## Basic Usage
 

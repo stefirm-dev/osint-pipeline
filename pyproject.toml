@@ -2,10 +2,18 @@
 name = "osint-pipeline"
 version = "0.1.0"
 description = "Passive reconnaissance automation wrapper — input a domain, run multiple OSINT tools, generate a professional exposure assessment report."
+readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "you@example.com"},
+    {name = "Stefan (stefirm-dev)"},
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Information Technology",
+    "Topic :: Security",
 ]
 
 dependencies = [
@@ -33,13 +41,28 @@ dev = [
 [project.scripts]
 osint-recon = "main:cli"
 
+[project.urls]
+Repository = "https://github.com/stefirm-dev/osint-pipeline"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+exclude = [
+    "/output",
+    "/.env",
+    "/.env.*",
+    "/*.env",
+    "/secrets",
+    "/.pytest_cache",
+    "/.mypy_cache",
+    "/.ruff_cache",
+    "/__pycache__",
+]
+
 [tool.hatch.build.targets.wheel]
-packages = ["core", "modules", "reporting"]
-only-include = ["main.py"]
+only-include = ["main.py", "core", "modules", "reporting"]
 
 [tool.ruff]
 line-length = 100

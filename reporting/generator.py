@@ -7,7 +7,9 @@ remains importable when native libraries (pango, cairo) are absent.
 
 from __future__ import annotations
 
+import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -19,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_NAME = "exposure_report.html"
 INVENTORY_PREVIEW_LIMIT = 100
+JSON_SCHEMA_VERSION = "1.0"
+JSON_ARTIFACT_TYPE = "osint_exposure_report"
+JSON_GENERATED_BY = "DiogeNIS2 OSINT Pipeline"
 
 
 def generate_report(
@@ -94,6 +99,177 @@ def generate_report(
         risk_rating,
         output_path,
     )
+
+
+def generate_json_report(report: ScanReport, output_path: Path) -> None:
+    """Write *report* as a machine-readable JSON artifact.
+
+    Args:
+        report: The completed ScanReport with scored findings.
+        output_path: Destination path for the generated JSON.
+    """
+    logger.info(
+        "Generating JSON report for %s → %s",
+        report.meta.client_domain,
+        output_path,
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    report_body = report.model_dump(mode="json")
+    payload = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "artifact_type": JSON_ARTIFACT_TYPE,
+        "generated_by": JSON_GENERATED_BY,
+        "run_manifest": _build_run_manifest(report, output_path),
+        "module_status_summary": _build_module_status_summary(report),
+        "meta": report_body["meta"],
+        "summary": report_body["summary"],
+        "findings": report_body["findings"],
+        "inventory": report_body["inventory"],
+        "module_status": report_body["module_status"],
+    }
+
+    output_path.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    logger.info(
+        "JSON report written: %d findings → %s",
+        len(report.findings),
+        output_path,
+    )
+
+
+def _build_run_manifest(
+    report: ScanReport,
+    output_path: Path,
+    generated_at: str | None = None,
+) -> dict[str, object]:
+    """Return run-level metadata for a JSON report artifact.
+
+    Args:
+        report: Completed ScanReport used for the JSON artifact.
+        output_path: JSON output path. Sibling PDF filename is inferred from it.
+        generated_at: Optional fixed timestamp for deterministic tests.
+    """
+    if generated_at is None:
+        generated_at = (
+            datetime.now(UTC)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+
+    enabled_modules = [status.module_name for status in report.module_status]
+    successful_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "success"
+    ]
+    skipped_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "skipped"
+    ]
+    failed_modules = [
+        status.module_name
+        for status in report.module_status
+        if status.status == "failed"
+    ]
+
+    return {
+        "tool_name": JSON_GENERATED_BY,
+        "report_version": report.meta.report_version,
+        "schema_version": JSON_SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "target_domain": report.meta.client_domain,
+        "analyst": report.meta.analyst,
+        "authorized_by": report.meta.authorized_by,
+        "retention_days": report.meta.retention_days,
+        "enabled_modules": enabled_modules,
+        "successful_modules": successful_modules,
+        "skipped_modules": skipped_modules,
+        "failed_modules": failed_modules,
+        "output_artifacts": {
+            "json": output_path.name,
+            "pdf": output_path.with_suffix(".pdf").name,
+        },
+    }
+
+
+def _build_module_status_summary(report: ScanReport) -> dict[str, object]:
+    """Return derived, operator-friendly module status metadata."""
+    counts = {
+        "success": 0,
+        "failed": 0,
+        "skipped": 0,
+        "success_with_results": 0,
+        "success_zero_results": 0,
+        "skipped_missing_binary": 0,
+        "skipped_missing_key": 0,
+        "skipped_no_input": 0,
+        "generic_success": 0,
+    }
+    entries: list[dict[str, object]] = []
+
+    for status in report.module_status:
+        counts[status.status] += 1
+        reason = _module_status_reason(status.error_message, status.status)
+        status_detail = _module_status_detail(status.status, status.error_message)
+        if status_detail in counts and status_detail != status.status:
+            counts[status_detail] += 1
+
+        entries.append(
+            {
+                "module_name": status.module_name,
+                "status": status.status,
+                "status_detail": status_detail,
+                "reason": reason,
+                "duration_ms": status.duration_ms,
+                "configured_timeout_seconds": None,
+            }
+        )
+
+    return {"entries": entries, "counts": counts}
+
+
+def _module_status_detail(status: str, error_message: str | None) -> str:
+    """Return conservative detail for an existing module status."""
+    reason = error_message or ""
+    if status == "failed":
+        return "failed"
+    if status == "skipped":
+        if "binary not installed" in reason:
+            return "skipped_missing_binary"
+        if "No Shodan API key" in reason or "No HIBP API key" in reason:
+            return "skipped_missing_key"
+        if "No discovered emails" in reason:
+            return "skipped_no_input"
+        return "skipped"
+    if status == "success":
+        return "generic_success"
+    return status
+
+
+def _module_status_reason(error_message: str | None, status: str) -> str:
+    """Return a concise status reason without obvious secret/debug strings."""
+    if status == "success":
+        return "Module completed successfully."
+
+    if not error_message:
+        return "No additional status detail provided."
+
+    risky_fragments = (
+        "Traceback",
+        ".env.local",
+        "SHODAN_API_KEY",
+        "HIBP_API_KEY",
+        "shodan-key",
+        "hibp-key",
+    )
+    if any(fragment in error_message for fragment in risky_fragments):
+        return "Status detail omitted for safety."
+    return error_message
 
 
 def _inventory_preview(report: ScanReport) -> dict[str, object]:
