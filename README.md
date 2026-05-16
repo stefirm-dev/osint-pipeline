@@ -19,6 +19,9 @@ asset for OSINT Exposure Reports. Full report generation remains
 authorization-gated and operator-run; it is not an anonymous self-serve scan
 workflow.
 
+See `docs/authorization-workflow.md` for the prospect request, approval,
+delivery, and retention workflow.
+
 ## Safety Model
 
 Every CLI scan requires an explicit authorization attestation:
