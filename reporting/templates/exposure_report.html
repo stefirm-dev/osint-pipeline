@@ -35,6 +35,12 @@
         th { background: #f9fafb; font-weight: 600; }
         .muted { color: #6b7280; font-size: 0.9rem; }
         .compact { font-size: 0.9rem; line-height: 1.4; }
+        .notice {
+            border: 1px solid #c7d2fe;
+            background: #eef2ff;
+            padding: 0.75rem 1rem;
+            margin: 1.25rem 0;
+        }
     </style>
 </head>
 <body>
@@ -49,6 +55,15 @@
     Retention: {{ meta.retention_days }} days
 </p>
 {% endblock %}
+
+{% if meta.client_domain == "example.test" and "Synthetic demo authorization" in meta.authorized_by %}
+<div class="notice">
+    <strong>Synthetic sample report.</strong>
+    No real company was scanned. All domains, IPs, findings, and inventory are
+    documentation-only examples. A real report requires written authorization
+    from the client or asset owner.
+</div>
+{% endif %}
 
 {% block summary %}
 <h3>Executive Summary</h3>

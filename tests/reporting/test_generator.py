@@ -884,6 +884,10 @@ class TestDemoReportFixture:
         html = mock_write.call_args[0][0]
         assert "example.test" in html
         assert "Synthetic demo authorization for offline fixture only" in html
+        assert "Synthetic sample report" in html
+        assert "No real company was scanned" in html
+        assert "documentation-only examples" in html
+        assert "written authorization" in html
 
     def test_demo_fixture_contains_no_disallowed_values(self):
         text = DEMO_REPORT_FIXTURE.read_text(encoding="utf-8")
