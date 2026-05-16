@@ -4,6 +4,9 @@ This workflow defines how prospects request an OSINT Exposure Report and how
 Stefan safely approves, runs, and delivers reports for CyberCynics / DiogeNIS2
 consulting and lead-generation work.
 
+Use `docs/operator-checklist.md` as the internal pre-run and delivery checklist
+after a request passes this workflow.
+
 ## Demo Report
 
 The public-facing demo report is synthetic only.
