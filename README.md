@@ -9,6 +9,16 @@ The MVP is intended for authorized external exposure validation only. It does
 not exploit systems, authenticate to target infrastructure, or perform active
 vulnerability testing.
 
+## Current Product Direction
+
+`v0.1.0-mvp` is an internal/source checkpoint for CyberCynics / DiogeNIS2
+consulting workflows, not a public package distribution release.
+
+The pipeline is currently an internal consulting and lead-generation support
+asset for OSINT Exposure Reports. Full report generation remains
+authorization-gated and operator-run; it is not an anonymous self-serve scan
+workflow.
+
 ## Safety Model
 
 Every CLI scan requires an explicit authorization attestation:

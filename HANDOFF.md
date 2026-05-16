@@ -1,18 +1,28 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 8C MVP release-readiness documentation pass.
+Current as of Phase 10A commercial lead-generation documentation audit.
 
 ## Project
 
-DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool for NIS2 external exposure assessments.
+DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool for authorized NIS2 external exposure assessments and OSINT Exposure Report consulting workflows.
 
 - Repo: `~/projects/osint-pipeline`
-- Branch: `hermes-build`
+- Branch: `phase-9-backlog`
 - Owner: Stefan (`stefirm-dev`)
 - Python: 3.11 in `.venv/`
 - CLI entry point: `osint-recon scan`
 - Reporting: Jinja2 + WeasyPrint PDF generation
 - Design source: `DESIGN.md` is historical context; this handoff reflects current implementation state.
+
+## Current Product Direction
+
+Phase 10 has pivoted from public package release prep to commercial demo and
+lead-capture prep. `v0.1.0-mvp` is an internal/source checkpoint, not a public
+package distribution release.
+
+The pipeline is currently an internal CyberCynics / DiogeNIS2 consulting and
+lead-generation support asset. Full reports are authorization-gated and
+operator-run; there is no anonymous self-serve scan workflow.
 
 ## Recent Commits
 

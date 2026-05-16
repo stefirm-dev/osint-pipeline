@@ -826,9 +826,12 @@ Not performed:
 - No push.
 - No merge.
 
-Follow-up before public release:
+Historical follow-up noted at Phase 9 closeout:
 
 - Add/verify `LICENSE` file.
 - Independently verify wheel/sdist contents.
 - Decide whether to push/merge `phase-9-backlog`.
 - Decide whether to tag a post-MVP Phase 9 checkpoint.
+
+Phase 10 later pivoted away from immediate public package release prep toward
+commercial demo and authorization-gated lead-capture prep.
