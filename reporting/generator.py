@@ -9,13 +9,21 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from core.models import ScanReport
 from core.score import get_risk_rating
+from reporting.contract import (
+    DEFAULT_LOGO_VARIANT,
+    LogoVariant,
+    ReportTemplateData,
+    normalize_logo_variant,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +38,15 @@ def generate_report(
     report: ScanReport,
     output_path: Path,
     template_dir: Path,
+    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
 ) -> None:
-    """Render *report* to a branded PDF via Jinja2 + WeasyPrint.
+    """Render *report* to branded PDF via Jinja2 + WeasyPrint.
 
     Args:
         report: The completed ScanReport with scored findings.
         output_path: Destination path for the generated PDF.
-        template_dir: Directory containing ``exposure_report.html``
-            and its supporting assets.
+        template_dir: Directory containing ``exposure_report.html``.
+        logo_variant: Logo treatment to render in the template.
 
     Raises:
         FileNotFoundError: If the template file is missing.
@@ -49,36 +58,70 @@ def generate_report(
         output_path,
     )
 
-    # 1. Validate template exists
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    html = render_report_html(report, template_dir, logo_variant)
+    _write_pdf(html, output_path)
+
+    logger.info(
+        "PDF report written: %d findings, risk=%s → %s",
+        len(report.findings),
+        get_risk_rating(report.summary),
+        output_path,
+    )
+
+
+def generate_html_report(
+    report: ScanReport,
+    output_path: Path,
+    template_dir: Path,
+    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
+) -> str:
+    """Render *report* to HTML, write it to *output_path*, and return it."""
+    logger.info(
+        "Generating HTML report for %s → %s",
+        report.meta.client_domain,
+        output_path,
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    html = render_report_html(report, template_dir, logo_variant)
+    output_path.write_text(html, encoding="utf-8")
+    return html
+
+
+def render_report_html(
+    report: ScanReport,
+    template_dir: Path,
+    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
+) -> str:
+    """Return rendered report HTML for the reusable CyberCynics template."""
     template_path = template_dir / TEMPLATE_NAME
     if not template_path.is_file():
         logger.error("Template not found: %s", template_path)
         raise FileNotFoundError(f"Template not found: {template_path}")
 
-    # 2. Create output directory
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # 3. Build Jinja2 environment
     env = Environment(
         loader=FileSystemLoader(str(template_dir)),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    env.filters["display_text"] = _display_text
+    env.filters["display_host"] = _display_host
+    template_data = _build_template_data(report, normalize_logo_variant(logo_variant))
 
-    # 4. Compute risk rating
-    risk_rating = get_risk_rating(report.summary)
-
-    # 5. Render HTML
     try:
         template = env.get_template(TEMPLATE_NAME)
-        html = template.render(
-            meta=report.meta,
-            summary=report.summary,
-            findings=report.findings,
-            inventory=report.inventory,
-            inventory_preview=_inventory_preview(report),
-            inventory_preview_limit=INVENTORY_PREVIEW_LIMIT,
-            module_status=report.module_status,
-            risk_rating=risk_rating,
+        return template.render(
+            report_data=template_data,
+            meta=template_data.meta,
+            summary=template_data.summary,
+            findings=template_data.findings,
+            inventory=template_data.inventory,
+            inventory_preview=template_data.inventory_preview,
+            inventory_preview_limit=template_data.inventory_preview_limit,
+            module_status=template_data.module_status,
+            module_status_summary=template_data.module_status_summary,
+            risk_rating=template_data.risk_rating,
+            logo_variant=template_data.logo_variant,
         )
     except Exception as exc:
         logger.error(
@@ -89,16 +132,6 @@ def generate_report(
         raise RuntimeError(
             f"Template rendering failed for {report.meta.client_domain}"
         ) from exc
-
-    # 6. Write PDF
-    _write_pdf(html, output_path)
-
-    logger.info(
-        "PDF report written: %d findings, risk=%s → %s",
-        len(report.findings),
-        risk_rating,
-        output_path,
-    )
 
 
 def generate_json_report(report: ScanReport, output_path: Path) -> None:
@@ -272,7 +305,7 @@ def _module_status_reason(error_message: str | None, status: str) -> str:
     return error_message
 
 
-def _inventory_preview(report: ScanReport) -> dict[str, object]:
+def _inventory_preview(report: ScanReport) -> dict[str, list[Any]]:
     """Return bounded inventory lists for compact report rendering."""
     inventory = report.inventory
     limit = INVENTORY_PREVIEW_LIMIT
@@ -283,6 +316,164 @@ def _inventory_preview(report: ScanReport) -> dict[str, object]:
         "technologies": inventory.technologies[:limit],
         "emails": inventory.emails[:limit],
     }
+
+
+def _build_template_data(
+    report: ScanReport,
+    logo_variant: LogoVariant,
+) -> ReportTemplateData:
+    """Build and validate the template contract from a pipeline ScanReport."""
+    enrichment_copy = _email_enrichment_copy(report)
+    return ReportTemplateData(
+        meta=report.meta,
+        summary=report.summary,
+        findings=report.findings,
+        inventory=report.inventory,
+        inventory_preview=_inventory_preview(report),
+        inventory_preview_limit=INVENTORY_PREVIEW_LIMIT,
+        module_status=report.module_status,
+        module_status_summary=_build_module_status_summary(report),
+        module_status_rows=_module_status_rows(report),
+        risk_rating=get_risk_rating(report.summary),
+        email_enrichment_label=enrichment_copy["label"],
+        email_enrichment_result=enrichment_copy["result"],
+        email_enrichment_meaning=enrichment_copy["meaning"],
+        methodology_enrichment_title=enrichment_copy["methodology_title"],
+        methodology_enrichment_body=enrichment_copy["methodology_body"],
+        logo_variant=logo_variant,
+    )
+
+
+def _module_status_rows(report: ScanReport) -> list[dict[str, Any]]:
+    """Return template-friendly rows for module execution status rendering."""
+    rows: list[dict[str, Any]] = []
+    for status in report.module_status:
+        reason = _module_status_reason(status.error_message, status.status)
+        rows.append(
+            {
+                "module_name": status.module_name,
+                "status": status.status,
+                "status_label": status.status.upper(),
+                "status_detail": _module_status_detail(
+                    status.status,
+                    status.error_message,
+                ),
+                "reason": reason,
+                "duration_label": (
+                    f"{status.duration_ms} ms"
+                    if status.duration_ms is not None
+                    else "\u2014"
+                ),
+            }
+        )
+    return rows
+
+
+def _email_enrichment_copy(report: ScanReport) -> dict[str, str]:
+    """Return safe wording for email and optional breach enrichment."""
+    emails_found = report.summary.emails_found
+    leaked_credentials = report.summary.leaked_credentials
+    hibp_status = next(
+        (status for status in report.module_status if status.module_name == "hibp"),
+        None,
+    )
+
+    label = "Email / enrichment"
+    if hibp_status is None:
+        return {
+            "label": label,
+            "result": f"{emails_found} emails discovered",
+            "meaning": (
+                "Email discovery may feed optional breach enrichment, but that "
+                "enrichment was not part of this run."
+            ),
+            "methodology_title": "Optional enrichment context",
+            "methodology_body": (
+                "Email discovery can feed optional breach enrichment when "
+                "approved and configured. This report should not imply that "
+                "breach validation was performed unless the module completed."
+            ),
+        }
+
+    if hibp_status.status == "success":
+        return {
+            "label": label,
+            "result": (
+                f"{emails_found} emails discovered \u00b7 "
+                f"{leaked_credentials} breached credential"
+                f"{'' if leaked_credentials == 1 else 's'} confirmed"
+            ),
+            "meaning": (
+                "Optional breach enrichment completed for discovered email "
+                "addresses in this run."
+            ),
+            "methodology_title": "Email and enrichment context",
+            "methodology_body": (
+                "Email discovery can feed optional breach enrichment when "
+                "approved and configured. This run completed that enrichment "
+                "path for the discovered addresses."
+            ),
+        }
+
+    reason = hibp_status.error_message or ""
+    if "No discovered emails" in reason:
+        result = "No discovered emails; HIBP skipped"
+        meaning = (
+            "No discovered email addresses were available for optional breach "
+            "enrichment in this run."
+        )
+    elif "No HIBP API key" in reason:
+        result = f"{emails_found} emails discovered \u00b7 HIBP deferred"
+        meaning = (
+            "Email inventory was collected, but optional breach enrichment was "
+            "deferred or not configured for this run."
+        )
+    elif hibp_status.status == "failed":
+        result = f"{emails_found} emails discovered \u00b7 HIBP failed"
+        meaning = (
+            "Email inventory was collected, but optional breach enrichment did "
+            "not complete. Do not treat this as a clean result."
+        )
+    else:
+        result = f"{emails_found} emails discovered \u00b7 HIBP skipped"
+        meaning = (
+            "Email inventory was collected, but optional breach enrichment did "
+            "not run in this report."
+        )
+
+    return {
+        "label": label,
+        "result": result,
+        "meaning": meaning,
+        "methodology_title": "Optional enrichment context",
+        "methodology_body": (
+            "Email discovery can feed optional breach enrichment when approved "
+            "and configured. In this run that enrichment path was skipped, "
+            "deferred, or unavailable, so the report should not imply clean "
+            "breach results."
+        ),
+    }
+
+
+def _display_text(value: Any) -> str:
+    """Return presentation-safe text without changing the JSON artifact."""
+    text = str(value or "")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _display_host(value: Any) -> str:
+    """Return a display-safe hostname while preserving raw machine artifacts."""
+    text = _display_text(value).lower()
+    match = re.match(
+        r"^(?:\\\\u003e|\\u003e|u003e|&gt;|>)+([a-z0-9*._-]+\.[a-z0-9._-]+)$",
+        text,
+    )
+    if match:
+        return match.group(1)
+    return text
 
 
 # ---------------------------------------------------------------------------
