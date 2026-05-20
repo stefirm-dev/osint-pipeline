@@ -510,7 +510,7 @@ class TestGenerateReport:
             generate_report(report, output, real_template_dir)
 
         html = mock_write.call_args[0][0]
-        findings_section = html.split("<h3>Inventory / Evidence</h3>")[0]
+        findings_section = html.split("<h2>Inventory / Evidence</h2>")[0]
         assert "FIND-001" in findings_section
         assert "Missing DMARC record for example.com" in findings_section
         assert "host-0000.example.com" not in findings_section
@@ -585,33 +585,6 @@ class TestGenerateReport:
         assert 'class="status-failed"' in html
         assert "No discovered emails" in html
         assert "Resolver timeout" in html
-
-    def test_real_template_selects_terminal_prompt_logo(self, tmp_path: Path):
-        report = _inventory_report()
-        real_template_dir = (
-            Path(__file__).resolve().parents[2] / "reporting" / "templates"
-        )
-
-        html = render_report_html(
-            report,
-            real_template_dir,
-            logo_variant="terminal-prompt",
-        )
-
-        assert 'class="logo logo-prompt"' in html
-        assert "~/</span><span>cybercynics" in html
-        assert 'class="logo logo-primary"' not in html
-
-    def test_real_template_defaults_to_primary_cursor_logo(self, tmp_path: Path):
-        report = _inventory_report()
-        real_template_dir = (
-            Path(__file__).resolve().parents[2] / "reporting" / "templates"
-        )
-
-        html = render_report_html(report, real_template_dir)
-
-        assert 'class="logo logo-primary"' in html
-        assert 'class="logo logo-prompt"' not in html
 
     def test_real_template_uses_hibp_safe_wording_when_skipped(
         self, tmp_path: Path

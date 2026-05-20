@@ -1,4 +1,4 @@
-"""Report generation — renders a ScanReport into a branded PDF.
+"""Report generation — renders a ScanReport into a compact PDF.
 
 Uses Jinja2 for HTML templating and WeasyPrint for PDF conversion.
 WeasyPrint is imported lazily inside ``_write_pdf`` so the module
@@ -18,12 +18,6 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from core.models import ScanReport
 from core.score import get_risk_rating
-from reporting.contract import (
-    DEFAULT_LOGO_VARIANT,
-    LogoVariant,
-    ReportTemplateData,
-    normalize_logo_variant,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -38,15 +32,13 @@ def generate_report(
     report: ScanReport,
     output_path: Path,
     template_dir: Path,
-    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
 ) -> None:
-    """Render *report* to branded PDF via Jinja2 + WeasyPrint.
+    """Render *report* to PDF via Jinja2 + WeasyPrint.
 
     Args:
         report: The completed ScanReport with scored findings.
         output_path: Destination path for the generated PDF.
         template_dir: Directory containing ``exposure_report.html``.
-        logo_variant: Logo treatment to render in the template.
 
     Raises:
         FileNotFoundError: If the template file is missing.
@@ -59,7 +51,7 @@ def generate_report(
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_report_html(report, template_dir, logo_variant)
+    html = render_report_html(report, template_dir)
     _write_pdf(html, output_path)
 
     logger.info(
@@ -74,7 +66,6 @@ def generate_html_report(
     report: ScanReport,
     output_path: Path,
     template_dir: Path,
-    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
 ) -> str:
     """Render *report* to HTML, write it to *output_path*, and return it."""
     logger.info(
@@ -84,7 +75,7 @@ def generate_html_report(
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_report_html(report, template_dir, logo_variant)
+    html = render_report_html(report, template_dir)
     output_path.write_text(html, encoding="utf-8")
     return html
 
@@ -92,9 +83,8 @@ def generate_html_report(
 def render_report_html(
     report: ScanReport,
     template_dir: Path,
-    logo_variant: str | None = DEFAULT_LOGO_VARIANT,
 ) -> str:
-    """Return rendered report HTML for the reusable CyberCynics template."""
+    """Return rendered report HTML for the compact exposure template."""
     template_path = template_dir / TEMPLATE_NAME
     if not template_path.is_file():
         logger.error("Template not found: %s", template_path)
@@ -106,22 +96,21 @@ def render_report_html(
     )
     env.filters["display_text"] = _display_text
     env.filters["display_host"] = _display_host
-    template_data = _build_template_data(report, normalize_logo_variant(logo_variant))
+    template_data = _build_template_data(report)
 
     try:
         template = env.get_template(TEMPLATE_NAME)
         return template.render(
             report_data=template_data,
-            meta=template_data.meta,
-            summary=template_data.summary,
-            findings=template_data.findings,
-            inventory=template_data.inventory,
-            inventory_preview=template_data.inventory_preview,
-            inventory_preview_limit=template_data.inventory_preview_limit,
-            module_status=template_data.module_status,
-            module_status_summary=template_data.module_status_summary,
-            risk_rating=template_data.risk_rating,
-            logo_variant=template_data.logo_variant,
+            meta=template_data["meta"],
+            summary=template_data["summary"],
+            findings=template_data["findings"],
+            inventory=template_data["inventory"],
+            inventory_preview=template_data["inventory_preview"],
+            inventory_preview_limit=template_data["inventory_preview_limit"],
+            module_status=template_data["module_status"],
+            module_status_summary=template_data["module_status_summary"],
+            risk_rating=template_data["risk_rating"],
         )
     except Exception as exc:
         logger.error(
@@ -320,28 +309,26 @@ def _inventory_preview(report: ScanReport) -> dict[str, list[Any]]:
 
 def _build_template_data(
     report: ScanReport,
-    logo_variant: LogoVariant,
-) -> ReportTemplateData:
-    """Build and validate the template contract from a pipeline ScanReport."""
+) -> dict[str, Any]:
+    """Build renderer-only template data from a pipeline ScanReport."""
     enrichment_copy = _email_enrichment_copy(report)
-    return ReportTemplateData(
-        meta=report.meta,
-        summary=report.summary,
-        findings=report.findings,
-        inventory=report.inventory,
-        inventory_preview=_inventory_preview(report),
-        inventory_preview_limit=INVENTORY_PREVIEW_LIMIT,
-        module_status=report.module_status,
-        module_status_summary=_build_module_status_summary(report),
-        module_status_rows=_module_status_rows(report),
-        risk_rating=get_risk_rating(report.summary),
-        email_enrichment_label=enrichment_copy["label"],
-        email_enrichment_result=enrichment_copy["result"],
-        email_enrichment_meaning=enrichment_copy["meaning"],
-        methodology_enrichment_title=enrichment_copy["methodology_title"],
-        methodology_enrichment_body=enrichment_copy["methodology_body"],
-        logo_variant=logo_variant,
-    )
+    return {
+        "meta": report.meta,
+        "summary": report.summary,
+        "findings": report.findings,
+        "inventory": report.inventory,
+        "inventory_preview": _inventory_preview(report),
+        "inventory_preview_limit": INVENTORY_PREVIEW_LIMIT,
+        "module_status": report.module_status,
+        "module_status_summary": _build_module_status_summary(report),
+        "module_status_rows": _module_status_rows(report),
+        "risk_rating": get_risk_rating(report.summary),
+        "email_enrichment_label": enrichment_copy["label"],
+        "email_enrichment_result": enrichment_copy["result"],
+        "email_enrichment_meaning": enrichment_copy["meaning"],
+        "methodology_enrichment_title": enrichment_copy["methodology_title"],
+        "methodology_enrichment_body": enrichment_copy["methodology_body"],
+    }
 
 
 def _module_status_rows(report: ScanReport) -> list[dict[str, Any]]:
@@ -382,7 +369,7 @@ def _email_enrichment_copy(report: ScanReport) -> dict[str, str]:
     if hibp_status is None:
         return {
             "label": label,
-            "result": f"{emails_found} emails discovered",
+            "result": f"{emails_found} emails discovered · enrichment not performed",
             "meaning": (
                 "Email discovery may feed optional breach enrichment, but that "
                 "enrichment was not part of this run."
