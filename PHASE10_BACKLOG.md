@@ -2,7 +2,8 @@
 
 Phase 10 is no longer focused on public package release.
 
-The DiogeNIS2 OSINT Pipeline is currently intended as an internal CyberCynics / DiogeNIS2 consulting tool and lead-generation support asset.
+The DiogeNIS2 OSINT Pipeline is MVP-complete for internal authorized
+CyberCynics / DiogeNIS2 consulting and lead-generation use.
 
 ## Non-goals
 
@@ -20,6 +21,7 @@ The DiogeNIS2 OSINT Pipeline is currently intended as an internal CyberCynics / 
 3. Design an authorization-gated lead capture workflow.
 4. Prepare Romanian/English commercial copy for an OSINT Exposure Report offer.
 5. Add an internal operator checklist for safe real-world use.
+6. Complete the branded compact PDF rendering pass for internal report delivery.
 
 ## Safety controls
 
@@ -78,32 +80,62 @@ Phase 10E — Internal operator checklist.
   API-key decisions, HIBP deferral, output handling, pre-run checks, report
   review, delivery, cleanup, and refusal conditions.
 
+Phase 10F — Branded compact PDF rendering closeout.
+
+- Latest reporting commit: `86e1104 fix(reporting): harden branded compact PDF rendering`.
+- Prior supporting commits: `c41cd8d fix(reporting): harden branded compact PDF rendering`
+  and `ea72abf fix(reporting): improve PDF layout and module status rendering`.
+- The final report keeps the compact white report flow while adding
+  CyberCynics identity through restrained orange accents and branded header
+  treatment.
+- The dark-grid/full-cover redesign direction was intentionally avoided because
+  it added bloat without improving the internal lead-generation use case.
+- PDF rendering now includes structured module execution status, visible
+  skipped/failed module states, safer HIBP/deferred enrichment wording,
+  wrapping-safe inventory tables, repeated table headers where supported,
+  display-only cleanup for escaped host strings, and compact methodology/footer
+  content.
+- The report has no cover page and no default sibling HTML artifact.
+
 ## Phase 10 Closeout
 
-Phase 10 is complete on `phase-9-backlog` once this closeout is committed and
-pushed.
+Phase 10 and the branded compact PDF rendering pass are complete on
+`phase-9-backlog`.
 
 Resulting product direction:
 
 - DiogeNIS2 OSINT Pipeline is positioned as an internal CyberCynics /
   DiogeNIS2 consulting and lead-generation support tool.
+- The tool is MVP-complete for internal authorized OSINT Exposure Report use.
+- Future work should be operational/commercial, not core pipeline expansion.
 - It is not currently positioned as a public package release, PyPI
   distribution, anonymous scan service, or instant self-serve report.
 - Full reports remain authorization-gated and operator-run.
 - The public-facing demo report is synthetic only.
+- The final PDF style is a branded compact CyberCynics report: compact white
+  report flow, restrained orange accents, readable inventory tables, structured
+  module execution status, safe HIBP/deferred wording, no dark-grid bloat, and
+  no cover page.
 
 Hard controls preserved:
 
 - Every real CLI scan must continue to require `--authorized-by`.
 - Authorization must not have defaults, environment fallbacks, or anonymous
   bypasses.
+- No anonymous or self-serve scans are supported.
+- No API keys are used unless explicitly approved for the run.
 - No scanner behavior, collectors, authorization controls, or CLI semantics
-  were changed in Phase 10.
-- HIBP remains deferred and not validated.
+  were changed in Phase 10 or the final reporting pass.
+- HIBP remains deferred and not validated unless separately approved.
+- Generated report artifacts are not committed; `git ls-files output` should
+  show only `output/.gitkeep`.
 
 Not performed:
 
-- No live OSINT scans.
+- No unauthorized or client/prospect live OSINT scans.
+- No new collectors.
+- No scanner behavior changes.
+- No CLI or authorization changes.
 - No real third-party domains used.
 - No API keys used.
 - No ignored secret files inspected, printed, modified, or committed.
@@ -111,3 +143,13 @@ Not performed:
 - No merge to `main`.
 - No tag creation.
 - No package publishing.
+
+## Suggested Next Phase
+
+Use the tool commercially before expanding the collector surface:
+
+- Create or keep one synthetic demo report.
+- Connect website lead intake to manual authorization review.
+- Run 1-3 friendly-business pilot assessments.
+- Collect feedback on report usefulness.
+- Do not keep expanding collectors before real user feedback.

@@ -1,230 +1,731 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>External Exposure Assessment — {{ meta.client_domain }}</title>
-    <style>
-        body {
-            font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
-            font-size: 12pt;
-            line-height: 1.6;
-            color: #1a1a2e;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 2rem;
-        }
-        h1 { font-size: 2rem; margin-bottom: 0.25rem; }
-        h2 { font-size: 1.25rem; color: #4a4a6a; margin-top: 0; }
-        h3 {
-            font-size: 1.1rem;
-            border-bottom: 2px solid #e5e7eb;
-            padding-bottom: 0.25rem;
-            margin-top: 2rem;
-        }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin: 1rem 0;
-        }
-        th, td {
-            border: 1px solid #e5e7eb;
-            padding: 0.5rem 0.75rem;
-            text-align: left;
-            vertical-align: top;
-        }
-        th { background: #f9fafb; font-weight: 600; }
-        .muted { color: #6b7280; font-size: 0.9rem; }
-        .compact { font-size: 0.9rem; line-height: 1.4; }
-        .notice {
-            border: 1px solid #c7d2fe;
-            background: #eef2ff;
-            padding: 0.75rem 1rem;
-            margin: 1.25rem 0;
-        }
-    </style>
+  <meta charset="utf-8">
+  <title>External Exposure Assessment - {{ meta.client_domain }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 13mm 14mm;
+    }
+
+    body {
+      margin: 0;
+      color: #1f2933;
+      background: #fffdf9;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 9.8pt;
+      line-height: 1.42;
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: 20pt;
+      margin-bottom: 3pt;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      font-size: 14pt;
+      margin: 15pt 0 7pt;
+      padding-bottom: 4pt;
+      border-bottom: 1px solid #d9d6cf;
+      color: #24303d;
+      break-after: avoid-page;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      font-size: 11pt;
+      margin: 11pt 0 5pt;
+      color: #283544;
+      break-after: avoid-page;
+      page-break-after: avoid;
+    }
+
+    p {
+      margin-bottom: 6pt;
+    }
+
+    header {
+      margin-bottom: 13pt;
+      padding: 7pt 0 9pt;
+      border-top: 2px solid #d9652c;
+      border-bottom: 1px solid #ddd7cf;
+    }
+
+    section {
+      margin-bottom: 14pt;
+    }
+
+    strong {
+      font-weight: 700;
+    }
+
+    table {
+      width: 100%;
+      margin: 6pt 0 10pt;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 9pt;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    tbody {
+      display: table-row-group;
+    }
+
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    th,
+    td {
+      border: 1px solid #d8d4cd;
+      padding: 5.5pt 6.5pt;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      hyphens: auto;
+    }
+
+    th {
+      background: #f7f4ee;
+      color: #b35425;
+      font-weight: 700;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 7.9pt;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .muted {
+      color: #5d6873;
+      font-size: 8.7pt;
+    }
+
+    .report-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 4pt;
+      font-size: 8.4pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #5d6873;
+      margin-bottom: 5pt;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    .brand-cursor {
+      width: 7px;
+      height: 11px;
+      display: inline-block;
+      background: #d9652c;
+      border-radius: 1px;
+      box-shadow: 0 0 0 1px rgba(217, 101, 44, 0.12);
+    }
+
+    .report-subtitle {
+      color: #d9652c;
+      font-size: 9.8pt;
+      margin-bottom: 8pt;
+    }
+
+    .meta-lines {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3pt 14pt;
+      margin-top: 8pt;
+    }
+
+    .meta-lines p {
+      margin-bottom: 0;
+      font-size: 8.6pt;
+      color: #44505b;
+    }
+
+    .meta-label {
+      color: #7c5539;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 7.5pt;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .notice {
+      margin: 8pt 0 10pt;
+      padding: 7pt 9pt;
+      border: 1px solid #e7ddd3;
+      border-left: 3px solid #d9652c;
+      background: #fffaf4;
+    }
+
+    .summary-lead {
+      margin-bottom: 8pt;
+      padding-left: 9pt;
+      border-left: 3px solid #d9652c;
+    }
+
+    .summary-lead strong {
+      display: inline-block;
+      margin-bottom: 3pt;
+      color: #24303d;
+    }
+
+    .summary-table-block,
+    .finding,
+    .module-status-section {
+      break-inside: avoid-page;
+      page-break-inside: avoid;
+    }
+
+    .finding {
+      margin-bottom: 9pt;
+      padding: 8pt 9pt;
+      border: 1px solid #ddd7cf;
+      border-left-width: 3px;
+      background: #fffefd;
+    }
+
+    .finding.critical,
+    .finding.high {
+      border-left-color: #b54708;
+    }
+
+    .finding.medium {
+      border-left-color: #d97706;
+    }
+
+    .finding.low {
+      border-left-color: #527a9b;
+    }
+
+    .finding.info {
+      border-left-color: #7b8794;
+    }
+
+    .finding-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 7pt;
+      margin-bottom: 5pt;
+    }
+
+    .finding-title {
+      font-size: 10.2pt;
+      font-weight: 700;
+    }
+
+    .finding-detail {
+      margin-bottom: 3pt;
+    }
+
+    .finding-label {
+      font-weight: 700;
+      color: #364152;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 8pt;
+      letter-spacing: 0.03em;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2pt 5pt;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 7.6pt;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-critical,
+    .badge-high {
+      color: #8a2c0d;
+      border-color: #efc2b2;
+      background: #fdf2ef;
+    }
+
+    .badge-medium {
+      color: #9a6700;
+      border-color: #efd9a6;
+      background: #fff8e6;
+    }
+
+    .badge-low,
+    .badge-info {
+      color: #44505b;
+      border-color: #d8dee4;
+      background: #f7f8fa;
+    }
+
+    .badge-success {
+      color: #166534;
+      border-color: #b7dfc5;
+      background: #edf8f0;
+    }
+
+    .badge-skipped {
+      color: #9a6700;
+      border-color: #efd9a6;
+      background: #fff8e6;
+    }
+
+    .badge-failed {
+      color: #b42318;
+      border-color: #f0b8b8;
+      background: #fef3f2;
+    }
+
+    .inventory-section {
+      margin-top: 11pt;
+    }
+
+    .inventory-section h3 {
+      margin-top: 0;
+    }
+
+    .module-status-section {
+      margin-top: 12pt;
+    }
+
+    .module-status-table td:nth-child(2),
+    .module-status-table td:nth-child(4) {
+      white-space: nowrap;
+    }
+
+    .module-status-table tbody tr.status-success td {
+      background: #f9fcfa;
+    }
+
+    .module-status-table tbody tr.status-skipped td {
+      background: #fffaf0;
+    }
+
+    .module-status-table tbody tr.status-failed td {
+      background: #fff6f5;
+    }
+
+    .wrap-anywhere {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      hyphens: auto;
+    }
+
+    .mono-wrap {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .section-intro {
+      margin-bottom: 5pt;
+    }
+
+    .compact td,
+    .compact th {
+      padding-top: 4.5pt;
+      padding-bottom: 4.5pt;
+    }
+
+    .methodology-section {
+      margin-bottom: 10pt;
+    }
+
+    .methodology-table td:first-child {
+      width: 28%;
+      color: #7c5539;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 7.8pt;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    footer {
+      margin-top: 4pt;
+      padding-top: 5pt;
+      border-top: 1px solid #ddd7cf;
+      color: #5d6873;
+      font-size: 7.8pt;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      letter-spacing: 0.02em;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+    }
+  </style>
 </head>
 <body>
+  <header>
+    <div class="report-brand"><span>CyberCynics</span><span class="brand-cursor" aria-hidden="true"></span></div>
+    <h1>External Exposure Assessment</h1>
+    <p class="report-subtitle mono-wrap">{{ meta.client_domain | display_text }}</p>
+    <p class="muted">
+      Generated from the DiogeNIS2 OSINT Pipeline using passive, non-intrusive
+      reconnaissance signals.
+    </p>
+    <div class="meta-lines">
+      <p><span class="meta-label">Scan date</span> {{ meta.scan_date }}</p>
+      <p><span class="meta-label">Report version</span> {{ meta.report_version }}</p>
+      <p><span class="meta-label">Analyst</span> {{ meta.analyst | display_text }}</p>
+      <p><span class="meta-label">Retention</span> {{ meta.retention_days }} days</p>
+      <p style="grid-column: 1 / -1;"><span class="meta-label">Authorized by</span> {{ meta.authorized_by | display_text }}</p>
+    </div>
+  </header>
 
-{% block metadata %}
-<h1>External Exposure Assessment</h1>
-<h2>{{ meta.client_domain }}</h2>
-<p>
-    Scan date: {{ meta.scan_date }} &middot;
-    Analyst: {{ meta.analyst }}<br>
-    Authorized by: {{ meta.authorized_by }} &middot;
-    Retention: {{ meta.retention_days }} days
-</p>
-{% endblock %}
+  {% if meta.client_domain == "example.test" and "Synthetic demo authorization" in meta.authorized_by %}
+  <div class="notice">
+    <p>
+      <strong>Synthetic sample report.</strong> No real company was scanned.
+      All domains, IPs, findings, and inventory are documentation-only examples.
+      A real report requires written authorization from the client or asset owner.
+    </p>
+  </div>
+  {% endif %}
 
-{% if meta.client_domain == "example.test" and "Synthetic demo authorization" in meta.authorized_by %}
-<div class="notice">
-    <strong>Synthetic sample report.</strong>
-    No real company was scanned. All domains, IPs, findings, and inventory are
-    documentation-only examples. A real report requires written authorization
-    from the client or asset owner.
-</div>
-{% endif %}
+  <section>
+    <h2>Executive Summary</h2>
+    <div class="summary-lead">
+      <strong>Overall Risk Rating: {{ risk_rating }}</strong>
+      <p>
+        The assessment identified {{ summary.total_findings }} actionable
+        finding{% if summary.total_findings != 1 %}s{% endif %}: {{ summary.critical }}
+        critical, {{ summary.high }} high, {{ summary.medium }} medium,
+        {{ summary.low }} low, and {{ summary.info }} informational.
+        Inventory is listed separately as supporting attack-surface context.
+      </p>
+    </div>
 
-{% block summary %}
-<h3>Executive Summary</h3>
-<p><strong>Overall Risk Rating: {{ risk_rating }}</strong></p>
-<table>
-    <tr>
-        <th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Info</th><th>Total</th>
-    </tr>
-    <tr>
-        <td>{{ summary.critical }}</td>
-        <td>{{ summary.high }}</td>
-        <td>{{ summary.medium }}</td>
-        <td>{{ summary.low }}</td>
-        <td>{{ summary.info }}</td>
-        <td><strong>{{ summary.total_findings }}</strong></td>
-    </tr>
-</table>
-<p>
-    Subdomains found: {{ summary.subdomains_found }} &middot;
-    Emails found: {{ summary.emails_found }} &middot;
-    Credentials leaked: {{ summary.leaked_credentials }} &middot;
-    Open ports: {{ summary.open_ports }}
-</p>
-<table>
-    <tr>
-        <th>Inventory</th>
-        <th>Count</th>
-    </tr>
-    <tr><td>Subdomains</td><td>{{ summary.inventory_subdomain_count }}</td></tr>
-    <tr><td>Certificate names</td><td>{{ summary.inventory_certificate_count }}</td></tr>
-    <tr><td>Services / open ports</td><td>{{ summary.inventory_service_count }}</td></tr>
-    <tr><td>Technology records</td><td>{{ summary.inventory_technology_count }}</td></tr>
-    <tr><td>Emails</td><td>{{ summary.inventory_email_count }}</td></tr>
-    <tr><td>Evidence items</td><td>{{ summary.inventory_evidence_count }}</td></tr>
-</table>
-{% endblock %}
+    <table class="compact">
+      <thead>
+        <tr>
+          <th>Critical</th>
+          <th>High</th>
+          <th>Medium</th>
+          <th>Low</th>
+          <th>Info</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{{ summary.critical }}</td>
+          <td>{{ summary.high }}</td>
+          <td>{{ summary.medium }}</td>
+          <td>{{ summary.low }}</td>
+          <td>{{ summary.info }}</td>
+          <td><strong>{{ summary.total_findings }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
 
-{% block findings %}
-<h3>Findings</h3>
-{% if findings %}
-{% for f in findings %}
-<div style="margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-left: 4px solid #6b7280;">
-    <strong>[{{ f.severity }}] {{ f.title }}</strong><br>
-    <small>ID: {{ f.id }} &middot; Source: {{ f.sources | join(", ") }}</small><br>
-    Asset: {{ f.affected_asset }}<br>
-    Evidence: {{ f.evidence }}<br>
-    {% if f.nis2_relevance %}NIS2: {{ f.nis2_relevance }}<br>{% endif %}
-    Recommendation: {{ f.recommendation }}
-</div>
-{% endfor %}
-{% else %}
-<p>No actionable findings identified.</p>
-{% endif %}
-{% endblock %}
+    <div class="summary-table-block">
+      <table class="compact">
+        <thead>
+          <tr>
+            <th>Signal</th>
+            <th>Result</th>
+            <th>Operational meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Subdomains</td>
+            <td>{{ summary.subdomains_found }} discovered</td>
+            <td>
+              Discovered hosts are retained as inventory and reviewed for
+              ownership, staging exposure, and attack-surface drift.
+            </td>
+          </tr>
+          <tr>
+            <td>{{ report_data.email_enrichment_label }}</td>
+            <td>{{ report_data.email_enrichment_result }}</td>
+            <td>{{ report_data.email_enrichment_meaning }}</td>
+          </tr>
+          <tr>
+            <td>Open ports</td>
+            <td>{{ summary.open_ports }} observed</td>
+            <td>
+              Service exposure is treated as context unless a risky port,
+              vulnerable service, or explicit finding is present.
+            </td>
+          </tr>
+          <tr>
+            <td>Module status</td>
+            <td>
+              {{ module_status_summary.counts.success }} successful,
+              {{ module_status_summary.counts.skipped }} skipped,
+              {{ module_status_summary.counts.failed }} failed
+            </td>
+            <td>
+              Skipped or failed modules should be reviewed before treating the
+              report as complete evidence for that data source.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-{% block inventory %}
-<h3>Inventory / Evidence</h3>
-<p class="muted">
-    Inventory items are retained as supporting evidence and attack-surface context.
-    They are not counted as actionable findings unless a specific risk signal is present.
-</p>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th>Inventory</th>
+          <th>Count</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Subdomains</td><td>{{ summary.inventory_subdomain_count }}</td></tr>
+        <tr><td>Certificate names</td><td>{{ summary.inventory_certificate_count }}</td></tr>
+        <tr><td>Services / open ports</td><td>{{ summary.inventory_service_count }}</td></tr>
+        <tr><td>Technology records</td><td>{{ summary.inventory_technology_count }}</td></tr>
+        <tr><td>Emails</td><td>{{ summary.inventory_email_count }}</td></tr>
+        <tr><td>Evidence items</td><td>{{ summary.inventory_evidence_count }}</td></tr>
+      </tbody>
+    </table>
+  </section>
 
-<h4>Subdomains</h4>
-{% if inventory.subdomains %}
-<p class="muted">Showing first {{ inventory_preview.subdomains | length }} of {{ inventory.subdomains | length }} items.</p>
-<table class="compact">
-    <tr><th>Host</th><th>Sources</th></tr>
-    {% for item in inventory_preview.subdomains %}
-    <tr><td>{{ item.host }}</td><td>{{ item.sources | join(", ") }}</td></tr>
+  <section>
+    <h2>Findings</h2>
+    {% if findings %}
+    {% for f in findings %}
+    <div class="finding {{ f.severity | lower }}">
+      <div class="finding-title-row">
+        <div class="finding-title">{{ f.title | display_text }}</div>
+        <span class="badge badge-{{ f.severity | lower }}">{{ f.severity }}</span>
+      </div>
+      <p class="finding-detail">
+        <span class="finding-label">ID / Source:</span>
+        <span class="wrap-anywhere">{{ f.id }} | {{ f.sources | join(", ") | display_text }}</span>
+      </p>
+      <p class="finding-detail">
+        <span class="finding-label">Asset:</span>
+        <span class="wrap-anywhere">{{ f.affected_asset | display_text }}</span>
+      </p>
+      <p class="finding-detail">
+        <span class="finding-label">Evidence:</span>
+        <span class="wrap-anywhere">{{ f.evidence | display_text }}</span>
+      </p>
+      {% if f.nis2_relevance %}
+      <p class="finding-detail">
+        <span class="finding-label">NIS2:</span>
+        <span class="wrap-anywhere">{{ f.nis2_relevance | display_text }}</span>
+      </p>
+      {% endif %}
+      <p class="finding-detail">
+        <span class="finding-label">Recommendation:</span>
+        <span class="wrap-anywhere">{{ f.recommendation | display_text }}</span>
+      </p>
+    </div>
     {% endfor %}
-</table>
-{% else %}
-<p class="muted">No subdomain inventory.</p>
-{% endif %}
+    {% else %}
+    <p>No actionable findings identified.</p>
+    {% endif %}
+  </section>
 
-<h4>Certificate Names</h4>
-{% if inventory.certificates %}
-<p class="muted">Showing first {{ inventory_preview.certificates | length }} of {{ inventory.certificates | length }} items.</p>
-<table class="compact">
-    <tr><th>Name</th><th>Sources</th></tr>
-    {% for item in inventory_preview.certificates %}
-    <tr><td>{{ item.name }}</td><td>{{ item.sources | join(", ") }}</td></tr>
-    {% endfor %}
-</table>
-{% else %}
-<p class="muted">No certificate inventory.</p>
-{% endif %}
+  <section>
+    <h2>Inventory / Evidence</h2>
+    <p class="muted section-intro">
+      Inventory items are retained as supporting evidence and attack-surface
+      context. They are not counted as actionable findings unless a specific
+      risk signal is present.
+    </p>
 
-<h4>Services / Open Ports</h4>
-{% if inventory.services %}
-<p class="muted">Showing first {{ inventory_preview.services | length }} of {{ inventory.services | length }} items.</p>
-<table class="compact">
-    <tr><th>Host / IP</th><th>Port</th><th>Product</th><th>Sources</th></tr>
-    {% for item in inventory_preview.services %}
-    <tr>
-        <td>{{ item.host or item.ip or "unknown" }}</td>
-        <td>{{ item.port }}{% if item.transport %}/{{ item.transport }}{% endif %}</td>
-        <td>{{ item.product or "" }}{% if item.version %} {{ item.version }}{% endif %}</td>
-        <td>{{ item.sources | join(", ") }}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p class="muted">No service inventory.</p>
-{% endif %}
+    <div class="inventory-section">
+      <h3>Subdomains</h3>
+      {% if inventory.subdomains %}
+      <p class="muted">Showing first {{ inventory_preview.subdomains | length }} of {{ inventory.subdomains | length }} items.</p>
+      <table class="compact">
+        <thead>
+          <tr><th>Host</th><th>Sources</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for item in inventory_preview.subdomains %}
+          <tr>
+            <td class="mono-wrap">{{ item.host | display_host }}</td>
+            <td class="wrap-anywhere">{{ item.sources | join(", ") | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.notes | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No subdomain inventory.</p>
+      {% endif %}
+    </div>
 
-<h4>Technology Records</h4>
-{% if inventory.technologies %}
-<p class="muted">Showing first {{ inventory_preview.technologies | length }} of {{ inventory.technologies | length }} items.</p>
-<table class="compact">
-    <tr><th>Host</th><th>Status</th><th>Technologies</th><th>Server</th></tr>
-    {% for item in inventory_preview.technologies %}
-    <tr>
-        <td>{{ item.host }}</td>
-        <td>{{ item.status_code or "" }}</td>
-        <td>{{ item.technologies | join(", ") }}</td>
-        <td>{{ item.server or "" }}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p class="muted">No technology inventory.</p>
-{% endif %}
+    <div class="inventory-section">
+      <h3>Certificate Names</h3>
+      {% if inventory.certificates %}
+      <p class="muted">Showing first {{ inventory_preview.certificates | length }} of {{ inventory.certificates | length }} items.</p>
+      <table class="compact">
+        <thead>
+          <tr><th>Name</th><th>Sources</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for item in inventory_preview.certificates %}
+          <tr>
+            <td class="mono-wrap">{{ item.name | display_host }}</td>
+            <td class="wrap-anywhere">{{ item.sources | join(", ") | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.notes | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No certificate inventory.</p>
+      {% endif %}
+    </div>
 
-<h4>Emails</h4>
-{% if inventory.emails %}
-<p class="muted">Showing first {{ inventory_preview.emails | length }} of {{ inventory.emails | length }} items.</p>
-<table class="compact">
-    <tr><th>Email</th><th>Sources</th></tr>
-    {% for item in inventory_preview.emails %}
-    <tr><td>{{ item.email }}</td><td>{{ item.sources | join(", ") }}</td></tr>
-    {% endfor %}
-</table>
-{% else %}
-<p class="muted">No email inventory.</p>
-{% endif %}
-{% endblock %}
+    <div class="inventory-section">
+      <h3>Services / Open Ports</h3>
+      {% if inventory.services %}
+      <p class="muted">Showing first {{ inventory_preview.services | length }} of {{ inventory.services | length }} items.</p>
+      <table class="compact">
+        <thead>
+          <tr><th>Host / IP</th><th>Port</th><th>Product</th><th>Sources</th></tr>
+        </thead>
+        <tbody>
+          {% for item in inventory_preview.services %}
+          <tr>
+            <td class="mono-wrap">{{ (item.host or item.ip or "unknown") | display_host }}</td>
+            <td class="mono-wrap">{{ item.port }}{% if item.transport %}/{{ item.transport | display_text }}{% endif %}</td>
+            <td class="wrap-anywhere">{{ ((item.product or "") ~ (" " ~ item.version if item.version else "")) | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.sources | join(", ") | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No service inventory.</p>
+      {% endif %}
+    </div>
 
-{% block module_status %}
-<h3>Module Execution Status</h3>
-<table>
-    <tr>
-        <th>Module</th><th>Status</th><th>Details</th>
-    </tr>
-    {% for m in module_status %}
-    <tr>
-        <td>{{ m.module_name }}</td>
-        <td>{{ m.status }}</td>
-        <td>{% if m.error_message %}{{ m.error_message }}
-            {% elif m.duration_ms is not none %}{{ m.duration_ms }} ms
-            {% else %}&mdash;{% endif %}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% endblock %}
+    <div class="inventory-section">
+      <h3>Technology Records</h3>
+      {% if inventory.technologies %}
+      <p class="muted">Showing first {{ inventory_preview.technologies | length }} of {{ inventory.technologies | length }} items.</p>
+      <table class="compact">
+        <thead>
+          <tr><th>Host</th><th>Status</th><th>Technologies</th><th>Server</th></tr>
+        </thead>
+        <tbody>
+          {% for item in inventory_preview.technologies %}
+          <tr>
+            <td class="mono-wrap">{{ item.host | display_host }}</td>
+            <td class="mono-wrap">{{ item.status_code or "" }}</td>
+            <td class="wrap-anywhere">{{ item.technologies | join(", ") | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.server | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No technology inventory.</p>
+      {% endif %}
+    </div>
 
-<footer style="margin-top: 3rem; font-size: 0.85rem; color: #9ca3af; border-top: 1px solid #e5e7eb; padding-top: 1rem;">
-  DiogeNIS2 OSINT Pipeline &mdash; CyberCynics &mdash;
-  Report version {{ meta.report_version }} &middot;
-  Generated {{ meta.scan_date }}
-</footer>
+    <div class="inventory-section">
+      <h3>Emails</h3>
+      {% if inventory.emails %}
+      <p class="muted">Showing first {{ inventory_preview.emails | length }} of {{ inventory.emails | length }} items.</p>
+      <table class="compact">
+        <thead>
+          <tr><th>Email</th><th>Sources</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for item in inventory_preview.emails %}
+          <tr>
+            <td class="mono-wrap">{{ item.email | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.sources | join(", ") | display_text }}</td>
+            <td class="wrap-anywhere">{{ item.notes | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No email inventory.</p>
+      {% endif %}
+    </div>
 
+    <div class="module-status-section">
+      <h3>Module Execution Status</h3>
+      <table class="module-status-table">
+        <thead>
+          <tr>
+            <th>Module</th>
+            <th>Status</th>
+            <th>Reason / outcome</th>
+            <th>Duration</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report_data.module_status_rows %}
+          <tr class="status-{{ row.status }}">
+            <td class="mono-wrap">{{ row.module_name | display_text }}</td>
+            <td><span class="badge badge-{{ row.status }}">{{ row.status_label }}</span></td>
+            <td class="wrap-anywhere">{{ row.reason | display_text }}</td>
+            <td class="mono-wrap">{{ row.duration_label | display_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="methodology-section">
+    <h2>Methodology</h2>
+    <table class="compact methodology-table">
+      <tbody>
+        <tr>
+          <td>Domain intake</td>
+          <td>
+            The pipeline starts from a single client-owned domain and records
+            authorization, scan date, report version, and retention window.
+          </td>
+        </tr>
+        <tr>
+          <td>Enumeration</td>
+          <td>
+            DNS, certificate transparency, subdomain, Shodan, and technology
+            fingerprinting modules collect passive attack-surface evidence.
+          </td>
+        </tr>
+        <tr>
+          <td>{{ report_data.methodology_enrichment_title }}</td>
+          <td>{{ report_data.methodology_enrichment_body }}</td>
+        </tr>
+        <tr>
+          <td>Reporting</td>
+          <td>
+            Findings, inventory, and module status are compiled into a
+            client-facing PDF for security and governance review.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    CyberCynics &middot; DiogeNIS2 OSINT Pipeline &middot; Report version
+    {{ meta.report_version }} &middot; Generated {{ meta.scan_date }}
+  </footer>
 </body>
 </html>

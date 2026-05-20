@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 10 closeout.
+Current as of final branded compact PDF rendering closeout.
 
 ## Project
 
@@ -16,34 +16,33 @@ DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool 
 
 ## Current Product Direction
 
-Phase 10 has pivoted from public package release prep to commercial demo and
-lead-capture prep. `v0.1.0-mvp` is an internal/source checkpoint, not a public
-package distribution release.
+The OSINT pipeline is MVP-complete for internal authorized CyberCynics /
+DiogeNIS2 OSINT Exposure Report use. Future work should be operational and
+commercial, not core pipeline expansion, until real prospect/customer feedback
+shows a concrete need.
 
 The pipeline is currently an internal CyberCynics / DiogeNIS2 consulting and
 lead-generation support asset. Full reports are authorization-gated and
 operator-run; there is no anonymous self-serve scan workflow.
 
-Phase 10 is complete on `phase-9-backlog` once the Phase 10 closeout commit is
-committed and pushed.
+`v0.1.0-mvp` remains an internal/source checkpoint, not a public package
+distribution release.
 
 ## Recent Commits
 
 Recent relevant commits:
 
 ```text
+86e1104 fix(reporting): harden branded compact PDF rendering
+c41cd8d fix(reporting): harden branded compact PDF rendering
+ea72abf fix(reporting): improve PDF layout and module status rendering
+b472d6c docs: add employee operator manual
+1413a58 docs: record Phase 10 closeout
 42367e7 docs: add internal operator checklist
 8d1f2ac docs: add OSINT exposure report offer copy
 ff4e5d8 docs: add authorization-gated lead workflow
 e50ed7a docs: mark synthetic demo reports in template
 859fb60 docs: reframe project direction for lead generation
-6267ad9 docs: clarify Phase 10 commercial pivot
-0f82ca3 docs: define Phase 10 commercial demo backlog
-759f3cb docs: add Phase 9 closeout
-d41ea96 docs: record Phase 9G package cleanup completion
-9d327af chore: clean package metadata for public release
-0f593a9 docs: record Phase 9F HIBP decision
-c9a2bd1 docs: record Phase 9E secret docs completion
 ```
 
 ## Hard Controls
@@ -79,13 +78,17 @@ c9a2bd1 docs: record Phase 9E secret docs completion
 | Phase 8B findings-vs-inventory refactor | PASS WITH LIMITS after controlled full CLI rerun |
 | Phase 8C MVP release readiness | Complete; README updated for MVP usage |
 | Phase 9 operator UX/report quality | Complete on `phase-9-backlog`, commit `759f3cb` |
-| Phase 10 commercial demo/lead capture prep | Complete once closeout is committed and pushed |
+| Phase 10 commercial demo/lead capture prep | Complete, docs commit `1413a58` |
+| Branded compact PDF rendering pass | Complete, latest reporting commit `86e1104` |
 | HIBP validation | Deferred/not validated |
 
 ## Phase 10 Closeout Summary
 
 Phase 10 repositioned the project away from public package release prep and
-toward commercial demo, lead capture, and operator safety.
+toward commercial demo, lead capture, and operator safety. The follow-on
+branded compact PDF rendering pass is now complete, so the OSINT pipeline MVP
+is complete for internal authorized CyberCynics / DiogeNIS2 lead-generation and
+consulting use.
 
 Completed Phase 10 docs:
 
@@ -98,12 +101,46 @@ Completed Phase 10 docs:
   copy.
 - `docs/operator-checklist.md`: internal operator checklist from intake to
   delivery and cleanup.
-- `PHASE10_BACKLOG.md`: Phase 10 closeout.
+- `PHASE10_BACKLOG.md`: Phase 10 closeout and final reporting closeout.
 
-Phase 10 did not perform live scans, use API keys, inspect ignored secret files,
-commit generated `output/` artifacts, merge to `main`, create tags, or publish
-packages. Scanner behavior, collectors, authorization controls, and CLI
-semantics were not changed.
+Final reporting state:
+
+- The PDF is a compact white CyberCynics report with restrained orange accents,
+  readable inventory tables, structured module execution status, compact
+  methodology/footer, and no cover page.
+- The report keeps the compact structure while adding CyberCynics identity.
+- The earlier dark-grid/full-cover redesign direction was intentionally avoided.
+- PDF rendering includes visible skipped/failed module states, safer
+  HIBP/deferred enrichment wording, wrapping-safe inventory tables, repeated
+  table headers where supported, and display-only cleanup for escaped host
+  strings.
+- The renderer no longer creates a default sibling HTML artifact.
+
+Safety and ethics controls remain unchanged:
+
+- `--authorized-by` remains mandatory.
+- There are no anonymous or self-serve scans.
+- API keys are not used unless explicitly approved for a run.
+- HIBP remains deferred/not validated unless separately approved.
+- Generated report artifacts are not committed; `git ls-files output` should
+  show only `output/.gitkeep`.
+
+What was intentionally not done:
+
+- No new collectors.
+- No scanner behavior changes.
+- No CLI or authorization changes.
+- No public package release.
+- No generated report artifacts committed.
+- No merge, tag, or publish.
+
+Suggested next phase:
+
+- Use the tool commercially rather than expanding collectors first.
+- Create or keep one synthetic demo report.
+- Connect website lead intake to manual authorization review.
+- Run 1-3 friendly-business pilot assessments.
+- Collect feedback on report usefulness before adding more pipeline scope.
 
 ## Current Verified Baseline
 

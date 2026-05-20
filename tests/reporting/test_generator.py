@@ -30,8 +30,10 @@ from reporting.generator import (
     _build_module_status_summary,
     _build_run_manifest,
     _write_pdf,
+    generate_html_report,
     generate_json_report,
     generate_report,
+    render_report_html,
 )
 
 # ---------------------------------------------------------------------------
@@ -182,6 +184,69 @@ def _inventory_report(subdomain_count: int = 2) -> ScanReport:
             inventory_email_count=1,
         ),
         module_status=_module_status(),
+        inventory=inventory,
+    )
+
+
+def _hibp_skipped_report() -> ScanReport:
+    inventory = ScanInventory(
+        subdomains=[
+            SubdomainInventoryItem(
+                host="u003ewww.example.com",
+                sources=["subfinder"],
+                notes="Synthetic escaped host display artifact",
+            )
+        ],
+        technologies=[
+            TechnologyInventoryItem(
+                host="portal.example.com",
+                technologies=[
+                    "really-long-technology-name-with-multiple-segments-and-version-markers"
+                ],
+                status_code=200,
+                server="very-long-server-banner/example-build-with-extra-markers",
+                sources=["tech_fingerprint"],
+            )
+        ],
+    )
+    return ScanReport(
+        meta=_meta(),
+        findings=[
+            Finding(
+                id="FIND-001",
+                category="email_security",
+                title="Missing DMARC record for example.com",
+                severity="HIGH",
+                sources=["dns_recon"],
+                affected_asset="example.com",
+                evidence=(
+                    "Long TXT-style evidence value with control-like spacing\n"
+                    "and wrapping pressure to verify presentation cleanup."
+                ),
+                recommendation="Implement DMARC",
+            )
+        ],
+        summary=ScanSummary(
+            total_findings=1,
+            high=1,
+            subdomains_found=1,
+            inventory_subdomain_count=1,
+            inventory_technology_count=1,
+        ),
+        module_status=[
+            ModuleStatus(module_name="crtsh", status="success", duration_ms=12),
+            ModuleStatus(
+                module_name="hibp",
+                status="skipped",
+                error_message="No discovered emails",
+            ),
+            ModuleStatus(
+                module_name="shodan",
+                status="failed",
+                error_message="Resolver timeout",
+                duration_ms=250,
+            ),
+        ],
         inventory=inventory,
     )
 
@@ -341,6 +406,25 @@ class TestGenerateReport:
 
         assert output.parent.exists()
 
+    def test_generate_report_does_not_write_html_sibling(
+        self, report: ScanReport, template_dir: Path, tmp_path: Path
+    ):
+        output = tmp_path / "out" / "report.pdf"
+        with patch("reporting.generator._write_pdf"):
+            generate_report(report, output, template_dir)
+
+        assert not output.with_suffix(".html").exists()
+
+    def test_generate_html_report_writes_html(
+        self, report: ScanReport, template_dir: Path, tmp_path: Path
+    ):
+        output = tmp_path / "out" / "report.html"
+
+        html = generate_html_report(report, output, template_dir)
+
+        assert output.read_text(encoding="utf-8") == html
+        assert "example.com" in html
+
     def test_missing_template_raises(
         self, report: ScanReport, tmp_path: Path, caplog
     ):
@@ -426,7 +510,7 @@ class TestGenerateReport:
             generate_report(report, output, real_template_dir)
 
         html = mock_write.call_args[0][0]
-        findings_section = html.split("<h3>Inventory / Evidence</h3>")[0]
+        findings_section = html.split("<h2>Inventory / Evidence</h2>")[0]
         assert "FIND-001" in findings_section
         assert "Missing DMARC record for example.com" in findings_section
         assert "host-0000.example.com" not in findings_section
@@ -484,6 +568,93 @@ class TestGenerateReport:
         assert "crtsh" in html
         assert "shodan" in html
         assert "subfinder" in html
+
+    def test_real_template_uses_structured_module_status_table(
+        self, tmp_path: Path
+    ):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert 'class="module-status-table"' in html
+        assert "<th>Reason / outcome</th>" in html
+        assert 'class="status-skipped"' in html
+        assert 'class="status-failed"' in html
+        assert "No discovered emails" in html
+        assert "Resolver timeout" in html
+
+    def test_real_template_uses_hibp_safe_wording_when_skipped(
+        self, tmp_path: Path
+    ):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "Email / enrichment" in html
+        assert "No discovered emails; HIBP skipped" in html
+        assert "Leak and asset context" not in html
+        assert "0 leaked credentials" not in html
+        assert "Optional enrichment context" in html
+
+    def test_real_template_inventory_tables_use_thead_markup(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "<thead>" in html
+        assert "<th>Host</th><th>Sources</th><th>Notes</th>" in html
+        assert "<th>Module</th>" in html
+
+    def test_real_template_includes_wrapping_safe_css(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "display: table-header-group;" in html
+        assert "overflow-wrap: anywhere;" in html
+        assert "word-break: break-word;" in html
+        assert 'class="mono-wrap"' in html
+
+    def test_real_template_normalizes_escaped_host_for_display(
+        self, tmp_path: Path
+    ):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "u003ewww.example.com" not in html
+        assert "www.example.com" in html
+
+    def test_real_template_avoids_misleading_page_number_labels(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "Page 1" not in html
+        assert "Page 2" not in html
+        assert "Page 3" not in html
 
 
 # ---------------------------------------------------------------------------
