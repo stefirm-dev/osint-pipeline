@@ -481,6 +481,73 @@ class TestGenerateReport:
         assert "Overall Risk Rating" in html
         assert "CyberCynics" in html
 
+    def test_default_report_language_remains_english(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert '<html lang="en">' in html
+        assert "Executive Summary" in html
+        assert "Authorized by" in html
+        assert "Inventory / Evidence" in html
+        assert "Module Execution Status" in html
+        assert "Methodology" in html
+        assert "Rezumat executiv" not in html
+
+    def test_romanian_report_language_renders_key_labels(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert '<html lang="ro">' in html
+        assert "Rezumat executiv" in html
+        assert "Autorizat de" in html
+        assert "Inventar / Dovezi" in html
+        assert "Status execuție module" in html
+        assert "Metodologie" in html
+
+    def test_romanian_hibp_skipped_wording_is_safe(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert "Nu au fost descoperite adrese de email; HIBP omis" in html
+        assert "îmbogățirea opțională prin HIBP" in html
+        assert "0 leaked credentials" not in html
+        assert "0 credențiale scurse" not in html
+        assert "Nu trata acest rezultat ca dovadă" not in html
+
+    def test_romanian_hibp_deferred_wording_is_not_clean_result(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        report.module_status.append(
+            ModuleStatus(
+                module_name="hibp",
+                status="skipped",
+                error_message="No HIBP API key",
+            )
+        )
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert "HIBP omis / indisponibil" in html
+        assert "nu a fost configurată" in html
+        assert "0 leaked credentials" not in html
+        assert "0 credențiale scurse" not in html
+
     def test_real_template_renders_inventory_summary_counts(self, tmp_path: Path):
         report = _inventory_report()
         output = tmp_path / "report.pdf"

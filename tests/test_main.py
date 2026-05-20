@@ -358,6 +358,69 @@ def test_explicit_template_dir_passed_to_generate_report(
     assert module_mocks["generate_report"].call_args.args[2] == template_dir
 
 
+def test_default_report_language_passed_to_generate_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    assert module_mocks["generate_report"].call_args.kwargs["language"] == "en"
+
+
+def test_report_language_ro_passed_to_generate_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--report-language",
+            "ro",
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    assert module_mocks["generate_report"].call_args.kwargs["language"] == "ro"
+
+
+def test_invalid_report_language_is_rejected_by_click(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--report-language",
+            "de",
+        ),
+    )
+
+    assert result.exit_code != 0
+    assert "Invalid value for '--report-language'" in result.output
+    module_mocks["generate_report"].assert_not_called()
+
+
 def test_dmarc_is_merged_before_report(
     runner: CliRunner,
     module_mocks: dict[str, Mock],

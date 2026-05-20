@@ -18,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from core.models import ScanReport
 from core.score import get_risk_rating
+from reporting.i18n import get_report_copy
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ def generate_report(
     report: ScanReport,
     output_path: Path,
     template_dir: Path,
+    language: str = "en",
 ) -> None:
     """Render *report* to PDF via Jinja2 + WeasyPrint.
 
@@ -51,7 +53,7 @@ def generate_report(
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_report_html(report, template_dir)
+    html = render_report_html(report, template_dir, language=language)
     _write_pdf(html, output_path)
 
     logger.info(
@@ -66,6 +68,7 @@ def generate_html_report(
     report: ScanReport,
     output_path: Path,
     template_dir: Path,
+    language: str = "en",
 ) -> str:
     """Render *report* to HTML, write it to *output_path*, and return it."""
     logger.info(
@@ -75,7 +78,7 @@ def generate_html_report(
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_report_html(report, template_dir)
+    html = render_report_html(report, template_dir, language=language)
     output_path.write_text(html, encoding="utf-8")
     return html
 
@@ -83,6 +86,7 @@ def generate_html_report(
 def render_report_html(
     report: ScanReport,
     template_dir: Path,
+    language: str = "en",
 ) -> str:
     """Return rendered report HTML for the compact exposure template."""
     template_path = template_dir / TEMPLATE_NAME
@@ -96,7 +100,7 @@ def render_report_html(
     )
     env.filters["display_text"] = _display_text
     env.filters["display_host"] = _display_host
-    template_data = _build_template_data(report)
+    template_data = _build_template_data(report, language=language)
 
     try:
         template = env.get_template(TEMPLATE_NAME)
@@ -111,6 +115,8 @@ def render_report_html(
             module_status=template_data["module_status"],
             module_status_summary=template_data["module_status_summary"],
             risk_rating=template_data["risk_rating"],
+            t=template_data["t"],
+            language=template_data["language"],
         )
     except Exception as exc:
         logger.error(
@@ -273,13 +279,25 @@ def _module_status_detail(status: str, error_message: str | None) -> str:
     return status
 
 
-def _module_status_reason(error_message: str | None, status: str) -> str:
+def _module_status_reason(
+    error_message: str | None,
+    status: str,
+    t: dict[str, Any] | None = None,
+) -> str:
     """Return a concise status reason without obvious secret/debug strings."""
     if status == "success":
-        return "Module completed successfully."
+        return (
+            t["module_completed"]
+            if t is not None
+            else "Module completed successfully."
+        )
 
     if not error_message:
-        return "No additional status detail provided."
+        return (
+            t["no_status_detail"]
+            if t is not None
+            else "No additional status detail provided."
+        )
 
     risky_fragments = (
         "Traceback",
@@ -290,7 +308,11 @@ def _module_status_reason(error_message: str | None, status: str) -> str:
         "hibp-key",
     )
     if any(fragment in error_message for fragment in risky_fragments):
-        return "Status detail omitted for safety."
+        return (
+            t["status_detail_omitted"]
+            if t is not None
+            else "Status detail omitted for safety."
+        )
     return error_message
 
 
@@ -309,10 +331,14 @@ def _inventory_preview(report: ScanReport) -> dict[str, list[Any]]:
 
 def _build_template_data(
     report: ScanReport,
+    language: str = "en",
 ) -> dict[str, Any]:
     """Build renderer-only template data from a pipeline ScanReport."""
-    enrichment_copy = _email_enrichment_copy(report)
+    t = get_report_copy(language)
+    enrichment_copy = _email_enrichment_copy(report, t)
     return {
+        "language": language,
+        "t": t,
         "meta": report.meta,
         "summary": report.summary,
         "findings": report.findings,
@@ -321,7 +347,7 @@ def _build_template_data(
         "inventory_preview_limit": INVENTORY_PREVIEW_LIMIT,
         "module_status": report.module_status,
         "module_status_summary": _build_module_status_summary(report),
-        "module_status_rows": _module_status_rows(report),
+        "module_status_rows": _module_status_rows(report, t),
         "risk_rating": get_risk_rating(report.summary),
         "email_enrichment_label": enrichment_copy["label"],
         "email_enrichment_result": enrichment_copy["result"],
@@ -331,16 +357,22 @@ def _build_template_data(
     }
 
 
-def _module_status_rows(report: ScanReport) -> list[dict[str, Any]]:
+def _module_status_rows(
+    report: ScanReport,
+    t: dict[str, Any],
+) -> list[dict[str, Any]]:
     """Return template-friendly rows for module execution status rendering."""
     rows: list[dict[str, Any]] = []
     for status in report.module_status:
-        reason = _module_status_reason(status.error_message, status.status)
+        reason = _module_status_reason(status.error_message, status.status, t)
         rows.append(
             {
                 "module_name": status.module_name,
                 "status": status.status,
-                "status_label": status.status.upper(),
+                "status_label": t["status_labels"].get(
+                    status.status,
+                    status.status.upper(),
+                ),
                 "status_detail": _module_status_detail(
                     status.status,
                     status.error_message,
@@ -356,7 +388,10 @@ def _module_status_rows(report: ScanReport) -> list[dict[str, Any]]:
     return rows
 
 
-def _email_enrichment_copy(report: ScanReport) -> dict[str, str]:
+def _email_enrichment_copy(
+    report: ScanReport,
+    t: dict[str, Any],
+) -> dict[str, str]:
     """Return safe wording for email and optional breach enrichment."""
     emails_found = report.summary.emails_found
     leaked_credentials = report.summary.leaked_credentials
@@ -365,80 +400,57 @@ def _email_enrichment_copy(report: ScanReport) -> dict[str, str]:
         None,
     )
 
-    label = "Email / enrichment"
+    label = t["email_enrichment_label"]
     if hibp_status is None:
         return {
             "label": label,
-            "result": f"{emails_found} emails discovered · enrichment not performed",
-            "meaning": (
-                "Email discovery may feed optional breach enrichment, but that "
-                "enrichment was not part of this run."
+            "result": t["enrichment_not_performed_result"].format(
+                emails_found=emails_found,
             ),
-            "methodology_title": "Optional enrichment context",
-            "methodology_body": (
-                "Email discovery can feed optional breach enrichment when "
-                "approved and configured. This report should not imply that "
-                "breach validation was performed unless the module completed."
-            ),
+            "meaning": t["enrichment_not_performed_meaning"],
+            "methodology_title": t["optional_enrichment_context"],
+            "methodology_body": t["optional_enrichment_not_performed_body"],
         }
 
     if hibp_status.status == "success":
         return {
             "label": label,
-            "result": (
-                f"{emails_found} emails discovered \u00b7 "
-                f"{leaked_credentials} breached credential"
-                f"{'' if leaked_credentials == 1 else 's'} confirmed"
+            "result": t["enrichment_success_result"].format(
+                emails_found=emails_found,
+                leaked_credentials=leaked_credentials,
+                plural="" if leaked_credentials == 1 else "s",
             ),
-            "meaning": (
-                "Optional breach enrichment completed for discovered email "
-                "addresses in this run."
-            ),
-            "methodology_title": "Email and enrichment context",
-            "methodology_body": (
-                "Email discovery can feed optional breach enrichment when "
-                "approved and configured. This run completed that enrichment "
-                "path for the discovered addresses."
-            ),
+            "meaning": t["enrichment_success_meaning"],
+            "methodology_title": t["email_enrichment_context"],
+            "methodology_body": t["enrichment_success_body"],
         }
 
     reason = hibp_status.error_message or ""
     if "No discovered emails" in reason:
-        result = "No discovered emails; HIBP skipped"
-        meaning = (
-            "No discovered email addresses were available for optional breach "
-            "enrichment in this run."
-        )
+        result = t["hibp_no_emails_result"]
+        meaning = t["hibp_no_emails_meaning"]
     elif "No HIBP API key" in reason:
-        result = f"{emails_found} emails discovered \u00b7 HIBP deferred"
-        meaning = (
-            "Email inventory was collected, but optional breach enrichment was "
-            "deferred or not configured for this run."
+        result = t["hibp_deferred_result"].format(
+            emails_found=emails_found,
         )
+        meaning = t["hibp_deferred_meaning"]
     elif hibp_status.status == "failed":
-        result = f"{emails_found} emails discovered \u00b7 HIBP failed"
-        meaning = (
-            "Email inventory was collected, but optional breach enrichment did "
-            "not complete. Do not treat this as a clean result."
+        result = t["hibp_failed_result"].format(
+            emails_found=emails_found,
         )
+        meaning = t["hibp_failed_meaning"]
     else:
-        result = f"{emails_found} emails discovered \u00b7 HIBP skipped"
-        meaning = (
-            "Email inventory was collected, but optional breach enrichment did "
-            "not run in this report."
+        result = t["hibp_skipped_result"].format(
+            emails_found=emails_found,
         )
+        meaning = t["hibp_skipped_meaning"]
 
     return {
         "label": label,
         "result": result,
         "meaning": meaning,
-        "methodology_title": "Optional enrichment context",
-        "methodology_body": (
-            "Email discovery can feed optional breach enrichment when approved "
-            "and configured. In this run that enrichment path was skipped, "
-            "deferred, or unavailable, so the report should not imply clean "
-            "breach results."
-        ),
+        "methodology_title": t["optional_enrichment_context"],
+        "methodology_body": t["optional_enrichment_skipped_body"],
     }
 
 

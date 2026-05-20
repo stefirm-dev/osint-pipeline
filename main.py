@@ -29,6 +29,7 @@ from modules.subfinder import run_subfinder
 from modules.tech_fingerprint import run_tech_fingerprint
 from modules.theharvester import run_theharvester
 from reporting.generator import generate_json_report, generate_report
+from reporting.i18n import SUPPORTED_REPORT_LANGUAGES
 
 DEFAULT_TEMPLATE_DIR = Path(__file__).resolve().parent / "reporting" / "templates"
 
@@ -238,6 +239,13 @@ def _report_path(output_dir: Path, domain: str) -> Path:
     is_flag=True,
     help="Write JSON report alongside PDF",
 )
+@click.option(
+    "--report-language",
+    default="en",
+    type=click.Choice(SUPPORTED_REPORT_LANGUAGES),
+    show_default=True,
+    help="PDF report language",
+)
 @click.option("--shodan-api-key", default=None, help="Shodan API key")
 @click.option("--hibp-api-key", default=None, help="Have I Been Pwned API key")
 def scan(
@@ -249,6 +257,7 @@ def scan(
     analyst: str,
     template_dir: Path,
     json_output: bool,
+    report_language: str,
     shodan_api_key: str | None,
     hibp_api_key: str | None,
 ) -> None:
@@ -342,7 +351,7 @@ def scan(
     report = score(report)
 
     output_path = _report_path(output, domain)
-    generate_report(report, output_path, template_dir)
+    generate_report(report, output_path, template_dir, language=report_language)
     if json_output:
         json_path = output_path.with_suffix(".json")
         generate_json_report(report, json_path)
