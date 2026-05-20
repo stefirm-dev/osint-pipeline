@@ -343,32 +343,27 @@
       padding-bottom: 4.5pt;
     }
 
-    ol.methodology-list {
-      margin: 0;
-      padding-left: 16pt;
-      color: #364152;
+    .methodology-section {
+      margin-bottom: 10pt;
     }
 
-    ol.methodology-list li {
-      margin-bottom: 4pt;
+    .methodology-table td:first-child {
+      width: 28%;
+      color: #7c5539;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 7.8pt;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
     }
 
     footer {
-      margin-top: 8pt;
-      padding-top: 6pt;
+      margin-top: 4pt;
+      padding-top: 5pt;
       border-top: 1px solid #ddd7cf;
       color: #5d6873;
       font-size: 7.8pt;
       font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
       letter-spacing: 0.02em;
-      display: flex;
-      justify-content: space-between;
-      gap: 10pt;
-      flex-wrap: wrap;
-    }
-
-    footer span {
-      white-space: nowrap;
     }
 
     @media print {
@@ -695,35 +690,42 @@
     </div>
   </section>
 
-  <section>
+  <section class="methodology-section">
     <h2>Methodology</h2>
-    <ol class="methodology-list">
-      <li>
-        <strong>Domain intake.</strong> The pipeline starts from a single
-        client-owned domain and records authorization, scan date, report
-        version, and retention window.
-      </li>
-      <li>
-        <strong>Enumeration.</strong> DNS, certificate transparency,
-        subdomain, Shodan, and technology fingerprinting modules collect
-        passive attack-surface evidence.
-      </li>
-      <li>
-        <strong>{{ report_data.methodology_enrichment_title }}.</strong>
-        {{ report_data.methodology_enrichment_body }}
-      </li>
-      <li>
-        <strong>Reporting.</strong> Findings, inventory, and module status are
-        compiled into a client-facing PDF for security and governance review.
-      </li>
-    </ol>
+    <table class="compact methodology-table">
+      <tbody>
+        <tr>
+          <td>Domain intake</td>
+          <td>
+            The pipeline starts from a single client-owned domain and records
+            authorization, scan date, report version, and retention window.
+          </td>
+        </tr>
+        <tr>
+          <td>Enumeration</td>
+          <td>
+            DNS, certificate transparency, subdomain, Shodan, and technology
+            fingerprinting modules collect passive attack-surface evidence.
+          </td>
+        </tr>
+        <tr>
+          <td>{{ report_data.methodology_enrichment_title }}</td>
+          <td>{{ report_data.methodology_enrichment_body }}</td>
+        </tr>
+        <tr>
+          <td>Reporting</td>
+          <td>
+            Findings, inventory, and module status are compiled into a
+            client-facing PDF for security and governance review.
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </section>
 
   <footer>
-    <span>CyberCynics</span>
-    <span>DiogeNIS2 OSINT Pipeline</span>
-    <span>Report version {{ meta.report_version }}</span>
-    <span>Generated {{ meta.scan_date }}</span>
+    CyberCynics &middot; DiogeNIS2 OSINT Pipeline &middot; Report version
+    {{ meta.report_version }} &middot; Generated {{ meta.scan_date }}
   </footer>
 </body>
 </html>
