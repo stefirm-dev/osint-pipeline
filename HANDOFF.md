@@ -1,6 +1,6 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of final branded compact PDF rendering closeout.
+Current as of Phase 12 enrichment implementation closeout.
 
 ## Project
 
@@ -80,6 +80,7 @@ e50ed7a docs: mark synthetic demo reports in template
 | Phase 9 operator UX/report quality | Complete on `phase-9-backlog`, commit `759f3cb` |
 | Phase 10 commercial demo/lead capture prep | Complete, docs commit `1413a58` |
 | Branded compact PDF rendering pass | Complete, latest reporting commit `86e1104` |
+| Phase 12 enrichment modules (E0–E14) | Complete — 6 new modules, 324 tests, branch `phase-12-romanian-report` |
 | HIBP validation | Deferred/not validated |
 
 ## Phase 10 Closeout Summary
@@ -934,12 +935,105 @@ Notes:
 
 ## Current Test Inventory
 
-- 98 module tests for Phase 2 modules
-- 27 aggregate/score tests
-- 16 reporting tests
-- 19 CLI orchestration tests
+After Phase 12 enrichment implementation:
+
+- 98 module tests — core Phase 2 modules
+- 22 module tests — email_security
+- 9 module tests — admin_panels
+- 9 module tests — web_security
+- 15 module tests — leakcheck
+- 13 module tests — urlscan_search
+- 14 module tests — greynoise
+- 33 aggregate/score tests
+- 61 reporting tests
+- 27 CLI orchestration tests
 - 3 smoke tests
-- 172 total tests after Phase 8A-1
+- **324 total** (all offline; no live API calls in the test suite)
+
+Previous baselines:
+- 172 total after Phase 8A-1
+- 202 total after Phase 8B-4
+
+## Phase 12 Enrichment Implementation Closeout
+
+Branch: `phase-12-romanian-report`
+
+### New modules
+
+Six optional enrichment modules were added, all passive and non-intrusive:
+
+| Module file | Function | Category |
+|---|---|---|
+| `modules/email_security.py` | `run_email_security(domain)` | Email security posture |
+| `modules/web_security.py` | `run_web_security(hosts, limit, timeout)` | Web security posture |
+| `modules/admin_panels.py` | `run_admin_panels(hosts, limit, timeout)` | Admin panel detection |
+| `modules/leakcheck.py` | `run_leakcheck(emails, api_key, timeout)` | Credential exposure |
+| `modules/urlscan_search.py` | `search_urlscan_domain(domain, api_key, timeout, size)` | URL scan history |
+| `modules/greynoise.py` | `run_greynoise(ips, api_key, timeout)` | IP threat context |
+
+### Hard constraints preserved
+
+- `--authorized-by` remains mandatory.
+- No active exploitation, no brute force, no login attempts.
+- urlscan: **search only** — never calls the submit endpoint.
+- admin_panels: one GET per path, no wordlists, no recursion, no authentication.
+- leakcheck: raw passwords and hashes are **never stored or rendered**.
+- Missing API keys → `skipped` module status (not `failed`).
+- Operational exceptions → `failed` module status.
+
+### Updated core files
+
+| File | Change |
+|---|---|
+| `core/models.py` | 6 new Pydantic v2 record types |
+| `core/aggregate.py` | `EXPECTED_MODULES` 7→13; 6 new extractors |
+| `core/score.py` | Severity/recommendation logic for new categories |
+| `main.py` | 9 new CLI options, env fallbacks, module execution |
+| `reporting/generator.py` | `_enrichment_signal_rows()`, enrichment signal rows in template data |
+| `reporting/i18n.py` | 25 new strings per language (en + ro); updated `enumeration_body` |
+| `reporting/templates/exposure_report.html` | Signal table loop for enrichment rows |
+
+### New CLI flags
+
+```
+--leakcheck-api-key       LeakCheck API key (or LEAKCHECK_API_KEY env)
+--urlscan-api-key         urlscan.io key, optional (or URLSCAN_API_KEY env)
+--greynoise-api-key       GreyNoise API key (or GREYNOISE_API_KEY env)
+--web-check-limit N       Max hosts for web/admin checks (default 50)
+--skip-web-checks         Skip web security posture checks
+--skip-admin-panel-checks Skip admin panel detection
+--skip-urlscan            Skip urlscan.io enrichment
+--skip-leakcheck          Skip LeakCheck enrichment
+--skip-greynoise          Skip GreyNoise enrichment
+```
+
+### Verification
+
+```text
+git diff --check     — clean
+compileall           — OK
+ruff check .         — clean
+mypy core reporting  — clean
+pytest               — 324 passed in ~1.4s (all offline)
+```
+
+No live API calls were made during implementation or test validation.
+
+### Known limitations
+
+- LeakCheck enrichment is limited to what the API tier allows. At high email
+  volume, results may be truncated or rate-limited.
+- web_security and admin_panels operate on HTTP/S from the machine running the
+  pipeline. Results may differ if the target uses IP-based access controls.
+- GreyNoise community API covers a subset of IPs; unknown IPs (HTTP 404) are
+  silently skipped, not flagged.
+- urlscan.io search history completeness depends on whether the domain has been
+  previously submitted to urlscan by any user. Low-traffic domains may return
+  no results.
+- Admin panel paths cover a fixed list of 13 common paths. Custom admin paths
+  are not detected.
+
+---
 
 ## Deferred/Optional Work
 
@@ -952,6 +1046,7 @@ Notes:
 - Potential portability review of Hatch build config using `only-include = ["main.py"]` alongside packages.
 - DNS TXT parsing improvement in `modules/dns_recon.py` for multi-string TXT records.
 - crt.sh URL encoding cleanup from hardcoded `%25` to `params={...}` if revisited.
+- Integration tests for enrichment end-to-end paths (aggregate → score → report) are deferred; unit tests cover each layer independently.
 
 ## Safe Resume Prompt
 
