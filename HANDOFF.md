@@ -1,13 +1,13 @@
 # HANDOFF — DiogeNIS2 OSINT Pipeline
 
-Current as of Phase 12 enrichment implementation closeout.
+Current as of Phase 14 Romanian report localization closeout.
 
 ## Project
 
 DiogeNIS2 OSINT Pipeline is a standalone passive reconnaissance automation tool for authorized NIS2 external exposure assessments and OSINT Exposure Report consulting workflows.
 
 - Repo: `~/projects/osint-pipeline`
-- Branch: `phase-9-backlog`
+- Branch: `phase-12-romanian-report`
 - Owner: Stefan (`stefirm-dev`)
 - Python: 3.11 in `.venv/`
 - CLI entry point: `osint-recon scan`
@@ -33,16 +33,14 @@ distribution release.
 Recent relevant commits:
 
 ```text
+2807122 fix(reporting): polish Romanian summary grammar
+20e5032 fix(reporting): localize Romanian finding content
+685bff5 test(reporting): add Phase 13 synthetic enriched report QA
+d96da61 docs: document enrichment providers
+ac2737a feat: add OSINT enrichment modules
+dd9a926 feat(reporting): add Romanian PDF report variant
+1418bf1 docs: record MVP internal-use closeout
 86e1104 fix(reporting): harden branded compact PDF rendering
-c41cd8d fix(reporting): harden branded compact PDF rendering
-ea72abf fix(reporting): improve PDF layout and module status rendering
-b472d6c docs: add employee operator manual
-1413a58 docs: record Phase 10 closeout
-42367e7 docs: add internal operator checklist
-8d1f2ac docs: add OSINT exposure report offer copy
-ff4e5d8 docs: add authorization-gated lead workflow
-e50ed7a docs: mark synthetic demo reports in template
-859fb60 docs: reframe project direction for lead generation
 ```
 
 ## Hard Controls
@@ -80,8 +78,60 @@ e50ed7a docs: mark synthetic demo reports in template
 | Phase 9 operator UX/report quality | Complete on `phase-9-backlog`, commit `759f3cb` |
 | Phase 10 commercial demo/lead capture prep | Complete, docs commit `1413a58` |
 | Branded compact PDF rendering pass | Complete, latest reporting commit `86e1104` |
-| Phase 12 enrichment modules (E0–E14) | Complete — 6 new modules, 324 tests, branch `phase-12-romanian-report` |
+| Phase 12 enrichment modules (E0–E14) | Complete — 6 new passive modules, provider docs, branch `phase-12-romanian-report` |
+| Phase 13 synthetic enriched report QA | Complete — offline EN/RO synthetic report QA across all enrichment categories and 13 module statuses |
+| Phase 14 Romanian finding-content localization | Complete — Romanian finding titles/recommendations and summary grammar are presentation-only |
 | HIBP validation | Deferred/not validated |
+
+## Phase 14 Closeout Summary
+
+Status: complete.
+
+Scope completed:
+
+- Phase 12 enrichment modules are complete: email security, web security,
+  admin panels, LeakCheck, urlscan.io search, and GreyNoise are integrated as
+  optional passive enrichment modules.
+- Phase 13 synthetic enriched report QA is complete: offline synthetic fixtures
+  exercise every enrichment finding category and all 13 module statuses through
+  the English and Romanian HTML rendering path.
+- Phase 14 Romanian finding-content localization is complete: known finding
+  titles and recommendations render in Romanian, while raw evidence text stays
+  in the source language by design.
+- The final Romanian executive summary grammar patch renders singular INFO as
+  `1 informativă` and plural/zero as `informative`.
+
+WeasyPrint 68 root cause and fix:
+
+- Root cause: WeasyPrint 68 could hang while rendering the old metadata header
+  CSS grid, observed in the `grid.py` to `inline.py` path around
+  `trailing_whitespace_size` / `split_inline_box`.
+- Fix: the metadata header was converted from `display: grid` blocks to a
+  plain fixed-layout HTML table (`meta-table`) while preserving wrapping-safe
+  text behavior.
+
+Artifact and evidence policy:
+
+- Synthetic HTML/PDF artifacts were regenerated under
+  `output/synthetic-enriched/`.
+- Generated artifacts under `output/` are ignored by git and were not
+  committed.
+- No JSON artifact contract, `ScanReport` data, scoring, finding severity, scan
+  logic, or provider behavior was changed during Phase 14 localization.
+- Evidence text remains source-language by design so technical/raw evidence is
+  not mistranslated.
+- No live scans, live APIs, API keys, or external provider calls were used for
+  the Phase 13/14 validation work.
+
+Final validation:
+
+```text
+git diff --check     — clean
+compileall           — OK
+ruff check .         — clean
+mypy core reporting  — clean
+pytest               — 374 passed, 2 skipped
+```
 
 ## Phase 10 Closeout Summary
 
@@ -935,7 +985,7 @@ Notes:
 
 ## Current Test Inventory
 
-After Phase 12 enrichment implementation:
+After Phase 14 Romanian localization closeout:
 
 - 98 module tests — core Phase 2 modules
 - 22 module tests — email_security
@@ -945,14 +995,16 @@ After Phase 12 enrichment implementation:
 - 13 module tests — urlscan_search
 - 14 module tests — greynoise
 - 33 aggregate/score tests
-- 61 reporting tests
+- reporting tests include Phase 13 synthetic enriched report QA and Phase 14
+  Romanian localization assertions
 - 27 CLI orchestration tests
 - 3 smoke tests
-- **324 total** (all offline; no live API calls in the test suite)
+- **374 passed, 2 skipped** (all offline; no live API calls in the test suite)
 
 Previous baselines:
 - 172 total after Phase 8A-1
 - 202 total after Phase 8B-4
+- 324 total after Phase 12 enrichment implementation
 
 ## Phase 12 Enrichment Implementation Closeout
 
@@ -1018,6 +1070,33 @@ pytest               — 324 passed in ~1.4s (all offline)
 ```
 
 No live API calls were made during implementation or test validation.
+
+## Phase 13 Synthetic Enriched Report QA Closeout
+
+Status: complete.
+
+- Added a synthetic enriched report generator for offline QA:
+  `scripts/generate_synthetic_enriched_report.py`.
+- Added English and Romanian rendering tests that cover every enrichment
+  finding category and all 13 module statuses.
+- PDF tests skip gracefully when WeasyPrint native dependencies are not
+  available.
+- Synthetic artifacts are generated under `output/synthetic-enriched/` and
+  remain ignored by git.
+- No live scans, live APIs, or API keys were used.
+
+## Phase 14 Romanian Finding-Content Localization Closeout
+
+Status: complete.
+
+- Known Romanian finding titles and recommendations are localized in the
+  presentation layer.
+- Raw evidence text remains in the source language by design.
+- Romanian executive summary INFO count wording now uses `1 informativă` for
+  singular and `informative` for zero/plural.
+- The localization is presentation-only: no `ScanReport` data, JSON artifacts,
+  scoring, finding severities, scan logic, or provider behavior changed.
+- Final validation: `374 passed, 2 skipped`.
 
 ### Known limitations
 
