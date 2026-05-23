@@ -7,6 +7,21 @@ from typing import Any
 
 SUPPORTED_REPORT_LANGUAGES = ("en", "ro")
 
+_RECOMMENDATION_TRANSLATIONS = {
+    "ro": {
+        "No action required \u2014 informational": (
+            "Nu este necesar\u0103 nicio ac\u021biune \u2014 informativ"
+        ),
+        "Implement a DMARC record with p=reject to prevent email spoofing": (
+            "Implementa\u021bi o \u00eenregistrare DMARC cu p=reject pentru a preveni "
+            "spoofing-ul de email"
+        ),
+        "Review whether this service should be publicly accessible": (
+            "Verifica\u021bi dac\u0103 acest serviciu trebuie s\u0103 fie accesibil public"
+        ),
+    },
+}
+
 _COPY: dict[str, dict[str, Any]] = {
     "en": {
         "html_lang": "en",
@@ -114,8 +129,9 @@ _COPY: dict[str, dict[str, Any]] = {
         ),
         "enumeration": "Enumeration",
         "enumeration_body": (
-            "DNS, certificate transparency, subdomain, Shodan, and technology "
-            "fingerprinting modules collect passive attack-surface evidence."
+            "DNS, certificate transparency, subdomain, Shodan, technology "
+            "fingerprinting, email security posture, web security, and optional "
+            "threat context modules collect passive attack-surface evidence."
         ),
         "reporting": "Reporting",
         "reporting_body": (
@@ -177,6 +193,46 @@ _COPY: dict[str, dict[str, Any]] = {
             "and configured. In this run that enrichment path was skipped, "
             "deferred, or unavailable, so the report should not imply clean "
             "breach results."
+        ),
+        "credential_exposure_label": "Credential exposure",
+        "credential_exposure_confirmed": (
+            "{count} breach record{plural} confirmed"
+        ),
+        "credential_exposure_none": "No confirmed exposures",
+        "credential_exposure_skipped": "Not checked",
+        "credential_exposure_failed": "Check did not complete",
+        "credential_exposure_meaning": (
+            "Confirmed exposure indicates account takeover or phishing risk. "
+            "See findings for details."
+        ),
+        "email_security_label": "Email security posture",
+        "email_security_checked": "SPF / DMARC / MTA-STS assessed",
+        "email_security_skipped": "Not assessed",
+        "email_security_meaning": (
+            "Missing or misconfigured records enable phishing and spoofing. "
+            "See findings for details."
+        ),
+        "web_security_label": "Web security posture",
+        "web_security_checked": "Headers / TLS / HTTPS assessed",
+        "web_security_skipped": "Not assessed",
+        "web_security_meaning": (
+            "Missing security headers and TLS issues increase client-side risk. "
+            "See findings for details."
+        ),
+        "admin_panels_label": "Exposed admin panels",
+        "admin_panels_found": "{count} panel{plural} detected",
+        "admin_panels_none": "No panels detected",
+        "admin_panels_skipped": "Not checked",
+        "admin_panels_meaning": (
+            "Exposed admin interfaces are targets for credential attacks. "
+            "See findings for details."
+        ),
+        "threat_context_label": "Threat context",
+        "threat_context_checked": "IP reputation and scan history assessed",
+        "threat_context_skipped": "Not assessed",
+        "threat_context_meaning": (
+            "Known malicious or noisy IPs indicate active exploitation or "
+            "prior compromise. See findings for details."
         ),
         "status_labels": {
             "success": "SUCCESS",
@@ -296,9 +352,10 @@ _COPY: dict[str, dict[str, Any]] = {
         ),
         "enumeration": "Enumerare",
         "enumeration_body": (
-            "Modulele DNS, transparență certificate, subdomenii, Shodan și "
-            "amprentare tehnologii colectează dovezi pasive despre suprafața de "
-            "expunere."
+            "Modulele DNS, transparență certificate, subdomenii, Shodan, "
+            "amprentare tehnologii, postura de securitate email și web și modulele "
+            "opționale de context al amenințărilor colectează dovezi pasive despre "
+            "suprafața de expunere."
         ),
         "reporting": "Raportare",
         "reporting_body": (
@@ -366,6 +423,47 @@ _COPY: dict[str, dict[str, Any]] = {
             "calea de îmbogățire a fost omisă, amânată sau indisponibilă, deci "
             "raportul nu trebuie să sugereze rezultate curate privind breșele."
         ),
+        "credential_exposure_label": "Expunere credențiale",
+        "credential_exposure_confirmed": (
+            "{count} înregistrări de breșe confirmate"
+        ),
+        "credential_exposure_none": "Nicio expunere confirmată",
+        "credential_exposure_skipped": "Neverificat",
+        "credential_exposure_failed": "Verificarea nu s-a finalizat",
+        "credential_exposure_meaning": (
+            "Expunerea confirmată indică risc de preluare a contului sau phishing. "
+            "Consultați constatările pentru detalii."
+        ),
+        "email_security_label": "Postura de securitate email",
+        "email_security_checked": "SPF / DMARC / MTA-STS evaluate",
+        "email_security_skipped": "Neevaluat",
+        "email_security_meaning": (
+            "Înregistrările lipsă sau configurate greșit permit phishing și "
+            "spoofing. Consultați constatările pentru detalii."
+        ),
+        "web_security_label": "Postura de securitate web",
+        "web_security_checked": "Headere / TLS / HTTPS evaluate",
+        "web_security_skipped": "Neevaluat",
+        "web_security_meaning": (
+            "Headerele de securitate lipsă și problemele TLS cresc riscul pentru "
+            "utilizatori. Consultați constatările pentru detalii."
+        ),
+        "admin_panels_label": "Panouri de administrare expuse",
+        "admin_panels_found": "{count} panouri detectate",
+        "admin_panels_none": "Niciun panou detectat",
+        "admin_panels_skipped": "Neverificat",
+        "admin_panels_meaning": (
+            "Interfețele de administrare expuse sunt ținte pentru atacuri cu "
+            "credențiale. Consultați constatările pentru detalii."
+        ),
+        "threat_context_label": "Context amenințări",
+        "threat_context_checked": "Reputație IP și istoric scanări evaluate",
+        "threat_context_skipped": "Neevaluat",
+        "threat_context_meaning": (
+            "IP-urile malițioase sau zgomotoase indică tentative de exploatare "
+            "activă sau compromitere anterioară. Consultați constatările pentru "
+            "detalii."
+        ),
         "status_labels": {
             "success": "FINALIZAT",
             "skipped": "OMIS",
@@ -384,3 +482,11 @@ def get_report_copy(language: str) -> dict[str, Any]:
         supported = ", ".join(SUPPORTED_REPORT_LANGUAGES)
         raise ValueError(f"Unsupported report language: {language}. Use: {supported}")
     return deepcopy(_COPY[language])
+
+
+def display_recommendation(value: Any, language: str) -> str:
+    """Return presentation-only localized recommendation text when known."""
+    text = str(value or "")
+    if language == "en":
+        return text
+    return _RECOMMENDATION_TRANSLATIONS.get(language, {}).get(text, text)

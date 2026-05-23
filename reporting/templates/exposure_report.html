@@ -146,14 +146,22 @@
     .meta-lines {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 3pt 14pt;
+      gap: 3.5pt 12pt;
       margin-top: 8pt;
     }
 
-    .meta-lines p {
+    .meta-item {
+      display: grid;
+      grid-template-columns: 76pt minmax(0, 1fr);
+      column-gap: 5pt;
+      align-items: baseline;
       margin-bottom: 0;
       font-size: 8.6pt;
       color: #44505b;
+    }
+
+    .meta-authorized {
+      grid-column: 1 / -1;
     }
 
     .meta-label {
@@ -162,6 +170,13 @@
       font-size: 7.5pt;
       letter-spacing: 0.05em;
       text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .meta-value {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .notice {
@@ -344,7 +359,17 @@
     }
 
     .methodology-section {
-      margin-bottom: 10pt;
+      margin-bottom: 8pt;
+    }
+
+    .methodology-table {
+      margin-bottom: 6pt;
+    }
+
+    .methodology-table td,
+    .methodology-table th {
+      padding-top: 4pt;
+      padding-bottom: 4pt;
     }
 
     .methodology-table td:first-child {
@@ -380,11 +405,11 @@
     <p class="report-subtitle mono-wrap">{{ meta.client_domain | display_text }}</p>
     <p class="muted">{{ t.generated_from }}</p>
     <div class="meta-lines">
-      <p><span class="meta-label">{{ t.scan_date }}</span> {{ meta.scan_date }}</p>
-      <p><span class="meta-label">{{ t.report_version }}</span> {{ meta.report_version }}</p>
-      <p><span class="meta-label">{{ t.analyst }}</span> {{ meta.analyst | display_text }}</p>
-      <p><span class="meta-label">{{ t.retention }}</span> {{ meta.retention_days }} {{ t.retention_days_suffix }}</p>
-      <p style="grid-column: 1 / -1;"><span class="meta-label">{{ t.authorized_by }}</span> {{ meta.authorized_by | display_text }}</p>
+      <p class="meta-item"><span class="meta-label">{{ t.scan_date }}</span><span class="meta-value">{{ meta.scan_date }}</span></p>
+      <p class="meta-item"><span class="meta-label">{{ t.report_version }}</span><span class="meta-value">{{ meta.report_version }}</span></p>
+      <p class="meta-item"><span class="meta-label">{{ t.analyst }}</span><span class="meta-value">{{ meta.analyst | display_text }}</span></p>
+      <p class="meta-item"><span class="meta-label">{{ t.retention }}</span><span class="meta-value">{{ meta.retention_days }} {{ t.retention_days_suffix }}</span></p>
+      <p class="meta-item meta-authorized"><span class="meta-label">{{ t.authorized_by }}</span><span class="meta-value">{{ meta.authorized_by | display_text }}</span></p>
     </div>
   </header>
 
@@ -456,6 +481,13 @@
             <td>{{ report_data.email_enrichment_result }}</td>
             <td>{{ report_data.email_enrichment_meaning }}</td>
           </tr>
+          {% for row in report_data.enrichment_signal_rows %}
+          <tr>
+            <td>{{ row.label }}</td>
+            <td>{{ row.result }}</td>
+            <td>{{ row.meaning }}</td>
+          </tr>
+          {% endfor %}
           <tr>
             <td>{{ t.open_ports }}</td>
             <td>{{ t.open_ports_observed.format(count=summary.open_ports) }}</td>
@@ -523,7 +555,7 @@
       {% endif %}
       <p class="finding-detail">
         <span class="finding-label">{{ t.recommendation }}</span>
-        <span class="wrap-anywhere">{{ f.recommendation | display_text }}</span>
+        <span class="wrap-anywhere">{{ f.recommendation | display_recommendation(language) | display_text }}</span>
       </p>
     </div>
     {% endfor %}

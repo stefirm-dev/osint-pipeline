@@ -20,14 +20,20 @@ import click
 from core.aggregate import aggregate
 from core.models import ModuleStatus, ScanMetadata
 from core.score import score
+from modules.admin_panels import run_admin_panels
 from modules.crtsh import run_crtsh_strict as run_crtsh
 from modules.dns_recon import check_dmarc_strict as check_dmarc
 from modules.dns_recon import run_dns_recon
+from modules.email_security import run_email_security
+from modules.greynoise import run_greynoise
 from modules.hibp import check_hibp_emails
+from modules.leakcheck import run_leakcheck
 from modules.shodan_recon import run_shodan
 from modules.subfinder import run_subfinder
 from modules.tech_fingerprint import run_tech_fingerprint
 from modules.theharvester import run_theharvester
+from modules.urlscan_search import search_urlscan_domain
+from modules.web_security import run_web_security
 from reporting.generator import generate_json_report, generate_report
 from reporting.i18n import SUPPORTED_REPORT_LANGUAGES
 
@@ -157,6 +163,54 @@ def _execute_dns_module(domain: str) -> tuple[dict[str, Any], ModuleStatus]:
     )
 
 
+def _extract_ips(
+    dns_output: Any,
+    shodan_output: Any,
+    theharvester_output: Any,
+) -> list[str]:
+    ips: set[str] = set()
+    if isinstance(dns_output, dict):
+        for ip in dns_output.get("a", []) or []:
+            ips.add(str(ip).strip())
+        for ip in dns_output.get("aaaa", []) or []:
+            ips.add(str(ip).strip())
+    if isinstance(shodan_output, list):
+        for entry in shodan_output:
+            if not isinstance(entry, dict):
+                continue
+            ip = str(entry.get("ip", "")).strip()
+            if ip:
+                ips.add(ip)
+    if isinstance(theharvester_output, dict):
+        for ip in theharvester_output.get("ips", []) or []:
+            ips.add(str(ip).strip())
+    return sorted(ip for ip in ips if ip)
+
+
+def _extract_web_hosts(
+    domain: str,
+    subfinder_output: Any,
+    theharvester_output: Any,
+) -> list[str]:
+    hosts: list[str] = [domain]
+    seen: set[str] = {domain}
+    if isinstance(subfinder_output, list):
+        for record in subfinder_output:
+            if not isinstance(record, dict):
+                continue
+            host = str(record.get("host", "")).strip().lower()
+            if host and host not in seen:
+                seen.add(host)
+                hosts.append(host)
+    if isinstance(theharvester_output, dict):
+        for host in theharvester_output.get("hosts", []) or []:
+            host = str(host).strip().lower()
+            if host and host not in seen:
+                seen.add(host)
+                hosts.append(host)
+    return hosts
+
+
 def _extract_subdomains(
     subfinder_output: Any,
     theharvester_output: Any,
@@ -248,6 +302,21 @@ def _report_path(output_dir: Path, domain: str) -> Path:
 )
 @click.option("--shodan-api-key", default=None, help="Shodan API key")
 @click.option("--hibp-api-key", default=None, help="Have I Been Pwned API key")
+@click.option("--leakcheck-api-key", default=None, help="LeakCheck API key")
+@click.option("--urlscan-api-key", default=None, help="urlscan.io API key (optional for search)")
+@click.option("--greynoise-api-key", default=None, help="GreyNoise API key")
+@click.option(
+    "--web-check-limit",
+    default=50,
+    type=int,
+    show_default=True,
+    help="Maximum hosts to check for web security and admin panels",
+)
+@click.option("--skip-web-checks", is_flag=True, help="Skip web security posture checks")
+@click.option("--skip-admin-panel-checks", is_flag=True, help="Skip admin panel detection")
+@click.option("--skip-urlscan", is_flag=True, help="Skip urlscan.io enrichment")
+@click.option("--skip-leakcheck", is_flag=True, help="Skip LeakCheck credential enrichment")
+@click.option("--skip-greynoise", is_flag=True, help="Skip GreyNoise IP context enrichment")
 def scan(
     domain: str,
     config: str,
@@ -260,6 +329,15 @@ def scan(
     report_language: str,
     shodan_api_key: str | None,
     hibp_api_key: str | None,
+    leakcheck_api_key: str | None,
+    urlscan_api_key: str | None,
+    greynoise_api_key: str | None,
+    web_check_limit: int,
+    skip_web_checks: bool,
+    skip_admin_panel_checks: bool,
+    skip_urlscan: bool,
+    skip_leakcheck: bool,
+    skip_greynoise: bool,
 ) -> None:
     """Run a full external exposure assessment against DOMAIN."""
     del config  # Retained as a compatibility no-op for Phase 5.
@@ -345,6 +423,115 @@ def scan(
         subdomains,
     )
     statuses.append(status)
+
+    # --- Enrichment modules ---
+
+    # Email security deep checks (replaces basic DMARC when it runs)
+    module_outputs["email_security"], status = _execute_module(
+        "email_security",
+        None,
+        run_email_security,
+        domain,
+    )
+    statuses.append(status)
+
+    # Web security posture and admin panel detection
+    web_hosts = _extract_web_hosts(
+        domain,
+        module_outputs["subfinder"],
+        module_outputs["theharvester"],
+    )
+
+    if skip_web_checks:
+        module_outputs["web_security"] = []
+        statuses.append(_skip_module("web_security", "Web checks skipped (--skip-web-checks)"))
+    else:
+        module_outputs["web_security"], status = _execute_module(
+            "web_security",
+            [],
+            run_web_security,
+            web_hosts,
+            web_check_limit,
+        )
+        statuses.append(status)
+
+    if skip_admin_panel_checks:
+        module_outputs["admin_panels"] = []
+        statuses.append(
+            _skip_module("admin_panels", "Admin panel checks skipped (--skip-admin-panel-checks)")
+        )
+    else:
+        module_outputs["admin_panels"], status = _execute_module(
+            "admin_panels",
+            [],
+            run_admin_panels,
+            web_hosts,
+            web_check_limit,
+        )
+        statuses.append(status)
+
+    # LeakCheck credential enrichment
+    emails = _extract_emails(module_outputs["theharvester"])
+    leakcheck_key = _resolve_key(leakcheck_api_key, "LEAKCHECK_API_KEY")
+    if skip_leakcheck:
+        module_outputs["leakcheck"] = []
+        statuses.append(_skip_module("leakcheck", "LeakCheck skipped (--skip-leakcheck)"))
+    elif not emails:
+        module_outputs["leakcheck"] = []
+        statuses.append(_skip_module("leakcheck", "No discovered emails to check"))
+    elif leakcheck_key is None:
+        module_outputs["leakcheck"] = []
+        statuses.append(_skip_module("leakcheck", "No LeakCheck API key provided"))
+    else:
+        module_outputs["leakcheck"], status = _execute_module(
+            "leakcheck",
+            [],
+            run_leakcheck,
+            emails,
+            leakcheck_key,
+        )
+        statuses.append(status)
+
+    # urlscan.io search-only enrichment
+    urlscan_key = _resolve_key(urlscan_api_key, "URLSCAN_API_KEY")
+    if skip_urlscan:
+        module_outputs["urlscan"] = []
+        statuses.append(_skip_module("urlscan", "urlscan enrichment skipped (--skip-urlscan)"))
+    else:
+        module_outputs["urlscan"], status = _execute_module(
+            "urlscan",
+            [],
+            search_urlscan_domain,
+            domain,
+            urlscan_key,
+        )
+        statuses.append(status)
+
+    # GreyNoise IP context enrichment
+    public_ips = _extract_ips(
+        module_outputs["dns_recon"],
+        module_outputs["shodan"],
+        module_outputs["theharvester"],
+    )
+    greynoise_key = _resolve_key(greynoise_api_key, "GREYNOISE_API_KEY")
+    if skip_greynoise:
+        module_outputs["greynoise"] = []
+        statuses.append(_skip_module("greynoise", "GreyNoise skipped (--skip-greynoise)"))
+    elif not public_ips:
+        module_outputs["greynoise"] = []
+        statuses.append(_skip_module("greynoise", "No public IPs available for context lookup"))
+    elif greynoise_key is None:
+        module_outputs["greynoise"] = []
+        statuses.append(_skip_module("greynoise", "No GreyNoise API key provided"))
+    else:
+        module_outputs["greynoise"], status = _execute_module(
+            "greynoise",
+            [],
+            run_greynoise,
+            public_ips,
+            greynoise_key,
+        )
+        statuses.append(status)
 
     report = aggregate(module_outputs, domain, meta)
     report.module_status = statuses
