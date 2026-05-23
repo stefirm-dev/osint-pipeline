@@ -18,6 +18,9 @@ from reporting.generator import generate_json_report as real_generate_json_repor
 def clear_api_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SHODAN_API_KEY", raising=False)
     monkeypatch.delenv("HIBP_API_KEY", raising=False)
+    monkeypatch.delenv("LEAKCHECK_API_KEY", raising=False)
+    monkeypatch.delenv("URLSCAN_API_KEY", raising=False)
+    monkeypatch.delenv("GREYNOISE_API_KEY", raising=False)
 
 
 @pytest.fixture
@@ -89,6 +92,12 @@ def module_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Mock]:
                 }
             ]
         ),
+        "run_email_security": Mock(return_value=None),
+        "run_web_security": Mock(return_value=[]),
+        "run_admin_panels": Mock(return_value=[]),
+        "run_leakcheck": Mock(return_value=[]),
+        "search_urlscan_domain": Mock(return_value=[]),
+        "run_greynoise": Mock(return_value=[]),
         "generate_report": Mock(return_value=None),
         "generate_json_report": Mock(return_value=None),
         "which": Mock(return_value="/usr/bin/mock-binary"),
@@ -193,15 +202,21 @@ def test_happy_path_with_api_keys(
     assert report.meta.authorized_by == "Written authorization from Test User"
     assert output_path == tmp_path / "example.com-exposure-report.pdf"
     assert isinstance(template_dir, Path)
-    assert _module_statuses(report) == {
-        "crtsh": "success",
-        "dns_recon": "success",
-        "subfinder": "success",
-        "theharvester": "success",
-        "shodan": "success",
-        "hibp": "success",
-        "tech_fingerprint": "success",
-    }
+    statuses = _module_statuses(report)
+    # Core modules all succeed
+    core_mods = (
+        "crtsh", "dns_recon", "subfinder", "theharvester",
+        "shodan", "hibp", "tech_fingerprint",
+    )
+    for mod in core_mods:
+        assert statuses[mod] == "success", f"{mod} should be success"
+    # Enrichment: email_security and web-check run; leakcheck/greynoise skipped (no key)
+    assert statuses["email_security"] == "success"
+    assert statuses["web_security"] == "success"
+    assert statuses["admin_panels"] == "success"
+    assert statuses["urlscan"] == "success"
+    assert statuses["leakcheck"] == "skipped"
+    assert statuses["greynoise"] == "skipped"
 
 
 def test_default_mode_does_not_call_json_writer(
@@ -358,6 +373,69 @@ def test_explicit_template_dir_passed_to_generate_report(
     assert module_mocks["generate_report"].call_args.args[2] == template_dir
 
 
+def test_default_report_language_passed_to_generate_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    assert module_mocks["generate_report"].call_args.kwargs["language"] == "en"
+
+
+def test_report_language_ro_passed_to_generate_report(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--report-language",
+            "ro",
+            "--shodan-api-key",
+            "shodan-key",
+            "--hibp-api-key",
+            "hibp-key",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["generate_report"].assert_called_once()
+    assert module_mocks["generate_report"].call_args.kwargs["language"] == "ro"
+
+
+def test_invalid_report_language_is_rejected_by_click(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--report-language",
+            "de",
+        ),
+    )
+
+    assert result.exit_code != 0
+    assert "Invalid value for '--report-language'" in result.output
+    module_mocks["generate_report"].assert_not_called()
+
+
 def test_dmarc_is_merged_before_report(
     runner: CliRunner,
     module_mocks: dict[str, Mock],
@@ -425,15 +503,19 @@ def test_clean_empty_module_outputs_are_success(
 
     assert result.exit_code == 0
     report = _report_from_generate_report(module_mocks["generate_report"])
-    assert _module_statuses(report) == {
-        "crtsh": "success",
-        "dns_recon": "success",
-        "subfinder": "success",
-        "theharvester": "success",
-        "shodan": "success",
-        "hibp": "success",
-        "tech_fingerprint": "success",
-    }
+    statuses = _module_statuses(report)
+    core_mods = (
+        "crtsh", "dns_recon", "subfinder", "theharvester",
+        "shodan", "hibp", "tech_fingerprint",
+    )
+    for mod in core_mods:
+        assert statuses[mod] == "success", f"{mod} should be success"
+    assert statuses["email_security"] == "success"
+    assert statuses["web_security"] == "success"
+    assert statuses["admin_panels"] == "success"
+    assert statuses["urlscan"] == "success"
+    assert statuses["leakcheck"] == "skipped"
+    assert statuses["greynoise"] == "skipped"
 
 
 def test_subfinder_binary_missing_is_skipped(
@@ -756,3 +838,164 @@ def test_reporter_failure_exits_nonzero(
     assert result.exit_code != 0
     assert isinstance(result.exception, RuntimeError)
     assert str(result.exception) == "PDF generation failed"
+
+
+# ---------------------------------------------------------------------------
+# Enrichment skip-flag and key-resolution tests
+# ---------------------------------------------------------------------------
+
+
+def test_skip_leakcheck_flag_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--leakcheck-api-key", "lc-key",
+            "--skip-leakcheck",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_leakcheck"].assert_not_called()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["leakcheck"] == "skipped"
+
+
+def test_skip_greynoise_flag_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(
+            tmp_path,
+            "--greynoise-api-key", "gn-key",
+            "--skip-greynoise",
+        ),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_greynoise"].assert_not_called()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["greynoise"] == "skipped"
+
+
+def test_skip_web_checks_flag_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--skip-web-checks"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_web_security"].assert_not_called()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["web_security"] == "skipped"
+
+
+def test_skip_admin_panel_checks_flag_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    result = runner.invoke(
+        main.cli,
+        _scan_args(tmp_path, "--skip-admin-panel-checks"),
+    )
+
+    assert result.exit_code == 0
+    module_mocks["run_admin_panels"].assert_not_called()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["admin_panels"] == "skipped"
+
+
+def test_leakcheck_key_from_env_triggers_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("LEAKCHECK_API_KEY", "env-lc-key")
+
+    result = runner.invoke(main.cli, _scan_args(tmp_path))
+
+    assert result.exit_code == 0
+    module_mocks["run_leakcheck"].assert_called_once()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["leakcheck"] == "success"
+
+
+def test_greynoise_key_from_env_triggers_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("GREYNOISE_API_KEY", "env-gn-key")
+    # Provide a non-empty IP so greynoise has work to do
+    module_mocks["run_theharvester"].return_value = {
+        "emails": [],
+        "hosts": [],
+        "ips": ["1.2.3.4"],
+    }
+
+    result = runner.invoke(main.cli, _scan_args(tmp_path))
+
+    assert result.exit_code == 0
+    module_mocks["run_greynoise"].assert_called_once()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["greynoise"] == "success"
+
+
+def test_missing_leakcheck_key_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    """No key, no --skip flag: module is skipped, not failed."""
+    result = runner.invoke(main.cli, _scan_args(tmp_path))
+
+    assert result.exit_code == 0
+    module_mocks["run_leakcheck"].assert_not_called()
+    report = _report_from_generate_report(module_mocks["generate_report"])
+    statuses = _module_statuses(report)
+    errors = _module_errors(report)
+    assert statuses["leakcheck"] == "skipped"
+    assert errors["leakcheck"] is not None
+    assert "API key" in (errors["leakcheck"] or "")
+
+
+def test_missing_greynoise_key_skips_module(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    """No key, no --skip flag: module is skipped, not failed."""
+    result = runner.invoke(main.cli, _scan_args(tmp_path))
+
+    assert result.exit_code == 0
+    module_mocks["run_greynoise"].assert_not_called()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["greynoise"] == "skipped"
+
+
+def test_urlscan_runs_without_api_key(
+    runner: CliRunner,
+    module_mocks: dict[str, Mock],
+    tmp_path: Path,
+) -> None:
+    """urlscan search-only mode runs without a key."""
+    result = runner.invoke(main.cli, _scan_args(tmp_path))
+
+    assert result.exit_code == 0
+    module_mocks["search_urlscan_domain"].assert_called_once()
+    statuses = _module_statuses(_report_from_generate_report(module_mocks["generate_report"]))
+    assert statuses["urlscan"] == "success"

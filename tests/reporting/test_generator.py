@@ -29,12 +29,15 @@ from reporting.generator import (
     TEMPLATE_NAME,
     _build_module_status_summary,
     _build_run_manifest,
+    _build_template_data,
+    _enrichment_signal_rows,
     _write_pdf,
     generate_html_report,
     generate_json_report,
     generate_report,
     render_report_html,
 )
+from reporting.i18n import get_report_copy
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -248,6 +251,33 @@ def _hibp_skipped_report() -> ScanReport:
             ),
         ],
         inventory=inventory,
+    )
+
+
+def _known_recommendation_report() -> ScanReport:
+    recommendations = [
+        "No action required \u2014 informational",
+        "Implement a DMARC record with p=reject to prevent email spoofing",
+        "Review whether this service should be publicly accessible",
+    ]
+    findings = [
+        Finding(
+            id=f"FIND-{index:03d}",
+            category="presentation",
+            title=f"Synthetic recommendation {index}",
+            severity="INFO",
+            sources=["synthetic"],
+            affected_asset="example.com",
+            evidence="Synthetic evidence",
+            recommendation=recommendation,
+        )
+        for index, recommendation in enumerate(recommendations, start=1)
+    ]
+    return ScanReport(
+        meta=_meta(),
+        findings=findings,
+        summary=ScanSummary(total_findings=3, info=3),
+        module_status=[],
     )
 
 
@@ -480,6 +510,119 @@ class TestGenerateReport:
         assert "Module Execution Status" in html
         assert "Overall Risk Rating" in html
         assert "CyberCynics" in html
+
+    def test_default_report_language_remains_english(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert '<html lang="en">' in html
+        assert "Executive Summary" in html
+        assert "Authorized by" in html
+        assert "Inventory / Evidence" in html
+        assert "Module Execution Status" in html
+        assert "Methodology" in html
+        assert "Rezumat executiv" not in html
+
+    def test_romanian_report_language_renders_key_labels(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert '<html lang="ro">' in html
+        assert "Rezumat executiv" in html
+        assert "Autorizat de" in html
+        assert "Inventar / Dovezi" in html
+        assert "Status execuție module" in html
+        assert "Metodologie" in html
+
+    def test_real_template_uses_compact_metadata_rows(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        report.meta.authorized_by = "Stefan Irimia"
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert 'class="meta-table"' in html
+        assert '<span class="meta-label">Autorizat de</span>' in html
+        assert '<span class="meta-value">Stefan Irimia</span>' in html
+        assert "white-space: nowrap;" in html
+
+    def test_romanian_hibp_skipped_wording_is_safe(self, tmp_path: Path):
+        report = _hibp_skipped_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert "Nu au fost descoperite adrese de email; HIBP omis" in html
+        assert "îmbogățirea opțională prin HIBP" in html
+        assert "0 leaked credentials" not in html
+        assert "0 credențiale scurse" not in html
+        assert "Nu trata acest rezultat ca dovadă" not in html
+
+    def test_romanian_hibp_deferred_wording_is_not_clean_result(
+        self, tmp_path: Path
+    ):
+        report = _inventory_report()
+        report.module_status.append(
+            ModuleStatus(
+                module_name="hibp",
+                status="skipped",
+                error_message="No HIBP API key",
+            )
+        )
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert "HIBP omis / indisponibil" in html
+        assert "nu a fost configurată" in html
+        assert "0 leaked credentials" not in html
+        assert "0 credențiale scurse" not in html
+
+    def test_english_recommendations_remain_unchanged(self, tmp_path: Path):
+        report = _known_recommendation_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir)
+
+        assert "No action required \u2014 informational" in html
+        assert "Implement a DMARC record with p=reject to prevent email spoofing" in html
+        assert "Review whether this service should be publicly accessible" in html
+        assert "Nu este necesară nicio acțiune" not in html
+
+    def test_romanian_recommendations_translate_known_builtin_copy(
+        self, tmp_path: Path
+    ):
+        report = _known_recommendation_report()
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+
+        html = render_report_html(report, real_template_dir, language="ro")
+
+        assert "Nu este necesară nicio acțiune \u2014 informativ" in html
+        assert (
+            "Implementați o înregistrare DMARC cu p=reject pentru a preveni "
+            "spoofing-ul de email"
+        ) in html
+        assert "Verificați dacă acest serviciu trebuie să fie accesibil public" in html
+        assert "No action required \u2014 informational" not in html
+        assert "Review whether this service should be publicly accessible" not in html
 
     def test_real_template_renders_inventory_summary_counts(self, tmp_path: Path):
         report = _inventory_report()
@@ -1136,3 +1279,263 @@ class TestWritePdf:
         )
         with pytest.raises(RuntimeError, match="PDF generation failed"):
             _write_pdf("<html></html>", output)
+
+
+# ---------------------------------------------------------------------------
+# Enrichment signal rows
+# ---------------------------------------------------------------------------
+
+
+def _enrichment_report(module_statuses: list[ModuleStatus]) -> ScanReport:
+    return ScanReport(
+        meta=_meta(),
+        findings=[],
+        summary=ScanSummary(),
+        module_status=module_statuses,
+    )
+
+
+class TestEnrichmentSignalRows:
+    def test_no_new_modules_returns_empty_list(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="crtsh", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert rows == []
+
+    def test_leakcheck_skipped_no_key_produces_row(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(
+                module_name="leakcheck",
+                status="skipped",
+                error_message="No LeakCheck API key provided",
+            ),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Credential exposure"
+        assert rows[0]["result"] == "Not checked"
+
+    def test_leakcheck_success_with_findings_produces_count(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            findings=[
+                Finding(
+                    id="FIND-001",
+                    category="credential_exposure",
+                    title="Credential exposure: alice@example.com",
+                    severity="HIGH",
+                    sources=["leakcheck"],
+                    affected_asset="alice@example.com",
+                    evidence="Email found in 1 breach record.",
+                    recommendation="Reset password.",
+                ),
+                Finding(
+                    id="FIND-002",
+                    category="credential_exposure",
+                    title="Credential exposure: bob@example.com",
+                    severity="MEDIUM",
+                    sources=["leakcheck"],
+                    affected_asset="bob@example.com",
+                    evidence="Email found in 1 breach record.",
+                    recommendation="Reset password.",
+                ),
+            ],
+            summary=ScanSummary(total_findings=2, high=1, medium=1),
+            module_status=[ModuleStatus(module_name="leakcheck", status="success")],
+        )
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert "2 breach records confirmed" in rows[0]["result"]
+
+    def test_leakcheck_success_no_findings_produces_clean_result(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="leakcheck", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["result"] == "No confirmed exposures"
+
+    def test_email_security_success_produces_row(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="email_security", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Email security posture"
+        assert rows[0]["result"] == "SPF / DMARC / MTA-STS assessed"
+
+    def test_email_security_failed_produces_skipped_result(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="email_security", status="failed"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["result"] == "Not assessed"
+
+    def test_web_security_skipped_produces_row(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="web_security", status="skipped"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Web security posture"
+        assert rows[0]["result"] == "Not assessed"
+
+    def test_admin_panels_success_with_findings_shows_count(self) -> None:
+        report = ScanReport(
+            meta=_meta(),
+            findings=[
+                Finding(
+                    id="FIND-001",
+                    category="admin_panel",
+                    title="Admin panel exposed: /phpmyadmin",
+                    severity="HIGH",
+                    sources=["admin_panels"],
+                    affected_asset="https://example.com/phpmyadmin",
+                    evidence="HTTP 200 at /phpmyadmin",
+                    recommendation="Restrict access.",
+                ),
+            ],
+            summary=ScanSummary(total_findings=1, high=1),
+            module_status=[ModuleStatus(module_name="admin_panels", status="success")],
+        )
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert "1 panel detected" in rows[0]["result"]
+
+    def test_admin_panels_success_no_findings_shows_none_detected(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="admin_panels", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["result"] == "No panels detected"
+
+    def test_threat_context_greynoise_and_urlscan_produce_one_row(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="greynoise", status="success"),
+            ModuleStatus(module_name="urlscan", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Threat context"
+        assert rows[0]["result"] == "IP reputation and scan history assessed"
+
+    def test_threat_context_only_urlscan_still_produces_row(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="urlscan", status="success"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Threat context"
+
+    def test_threat_context_all_skipped_shows_not_assessed(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="greynoise", status="skipped"),
+            ModuleStatus(module_name="urlscan", status="skipped"),
+        ])
+        t = get_report_copy("en")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["result"] == "Not assessed"
+
+    def test_romanian_signal_rows_use_ro_strings(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="email_security", status="success"),
+        ])
+        t = get_report_copy("ro")
+        rows = _enrichment_signal_rows(report, t)
+        assert len(rows) == 1
+        assert rows[0]["label"] == "Postura de securitate email"
+
+    def test_enrichment_signal_rows_present_in_template_data(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="leakcheck", status="skipped"),
+            ModuleStatus(module_name="web_security", status="success"),
+        ])
+        data = _build_template_data(report)
+        assert "enrichment_signal_rows" in data
+        rows = data["enrichment_signal_rows"]
+        assert isinstance(rows, list)
+        assert len(rows) == 2
+
+    def test_real_template_renders_enrichment_signal_rows(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="email_security", status="success"),
+            ModuleStatus(module_name="web_security", status="success"),
+            ModuleStatus(module_name="admin_panels", status="success"),
+        ])
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+        html = render_report_html(report, real_template_dir)
+
+        assert "Email security posture" in html
+        assert "SPF / DMARC / MTA-STS assessed" in html
+        assert "Web security posture" in html
+        assert "Headers / TLS / HTTPS assessed" in html
+        assert "No panels detected" in html
+
+    def test_real_template_no_enrichment_rows_when_no_modules(self) -> None:
+        report = _enrichment_report([
+            ModuleStatus(module_name="crtsh", status="success"),
+        ])
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+        html = render_report_html(report, real_template_dir)
+
+        assert "Email security posture" not in html
+        assert "Credential exposure" not in html
+        assert "Threat context" not in html
+
+
+class TestNoRawCredentials:
+    def test_credential_findings_do_not_contain_raw_values(self) -> None:
+        """Report rendering must not surface raw credential strings."""
+        fake_password = "hunter2-secret-value"
+        fake_hash = "deadbeef00112233"
+        report = ScanReport(
+            meta=_meta(),
+            findings=[
+                Finding(
+                    id="FIND-001",
+                    category="credential_exposure",
+                    title="Credential exposure: user@example.com",
+                    severity="HIGH",
+                    sources=["leakcheck"],
+                    affected_asset="user@example.com",
+                    evidence=(
+                        "Email appeared in 1 breach/source record(s) according "
+                        "to LeakCheck. No raw credential values are retained in "
+                        "this report."
+                    ),
+                    recommendation="Reset password and audit account access.",
+                ),
+            ],
+            summary=ScanSummary(total_findings=1, high=1),
+            module_status=[ModuleStatus(module_name="leakcheck", status="success")],
+        )
+        real_template_dir = (
+            Path(__file__).resolve().parents[2] / "reporting" / "templates"
+        )
+        html = render_report_html(report, real_template_dir)
+
+        # Raw credential values must not appear in the rendered output
+        assert fake_password not in html
+        assert fake_hash not in html
+        # But the finding should still appear
+        assert "user@example.com" in html
+        assert "No raw credential values are retained" in html

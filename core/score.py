@@ -40,17 +40,66 @@ RECOMMENDATIONS: dict[str, str] = {
     "credential_leak": (
         "Reset passwords immediately and enable multi-factor authentication"
     ),
+    "credential_exposure": (
+        "Reset affected account passwords, enforce MFA, review password reuse, "
+        "and consider a company-wide password manager rollout"
+    ),
     "exposed_service_sensitive": (
         "Restrict access to this port via firewall; disable if unnecessary"
     ),
     "missing_dmarc": (
         "Implement a DMARC record with p=reject to prevent email spoofing"
     ),
+    "dmarc_weak": (
+        "Upgrade DMARC policy from p=none to p=quarantine, then p=reject"
+    ),
+    "spf_missing": (
+        "Add an SPF record that enumerates authorised mail-sending sources"
+    ),
+    "spf_permissive": (
+        "Remove +all from the SPF record and list authorised senders explicitly"
+    ),
+    "spf_softfail": (
+        "Consider tightening SPF from ~all to -all once all sending sources "
+        "are confirmed"
+    ),
     "zone_transfer": (
         "Restrict zone transfers to authorized secondary nameservers only"
     ),
     "exposed_service_other": (
         "Review whether this service should be publicly accessible"
+    ),
+    "web_https": (
+        "Enable HTTPS and configure Strict-Transport-Security"
+    ),
+    "web_hsts": (
+        "Add a Strict-Transport-Security header with a long max-age"
+    ),
+    "web_cert_expired": (
+        "Renew the TLS certificate immediately to restore encrypted transport"
+    ),
+    "web_headers": (
+        "Add missing security response headers (CSP, X-Frame-Options, etc.)"
+    ),
+    "admin_panel_high": (
+        "Restrict access to this administrative interface — place it behind "
+        "a VPN or IP allowlist and require strong authentication"
+    ),
+    "admin_panel_medium": (
+        "Review whether this login portal should be publicly accessible; "
+        "ensure strong authentication is enforced"
+    ),
+    "ip_context": (
+        "Use GreyNoise context as a prioritization signal; investigate if the "
+        "IP appears in your infrastructure or access logs"
+    ),
+    "urlscan_suspicious": (
+        "Review urlscan.io records for this domain; investigate whether "
+        "suspicious activity requires further action"
+    ),
+    "urlscan_malicious": (
+        "Investigate the malicious urlscan.io verdict; check for phishing or "
+        "domain abuse and take appropriate action"
     ),
     "email": (
         "Consider using private email registration or alias addresses"
@@ -131,8 +180,8 @@ def get_risk_rating(summary: ScanSummary) -> str:
 def _assign_severity(category: str, affected_asset: str, evidence: str = "") -> str:
     """Map a finding to its severity based on category and asset details."""
 
-    # Priority 1: credential leaks
-    if category == "credential_leak":
+    # Priority 1: credential leaks / exposures
+    if category in ("credential_leak", "credential_exposure"):
         return "HIGH"
 
     # Priority 2-3: exposed services
@@ -144,25 +193,75 @@ def _assign_severity(category: str, affected_asset: str, evidence: str = "") -> 
             return "HIGH"
         return "MEDIUM"
 
-    # Priority 4: missing DMARC
+    # Priority 4: email security (nuanced)
     if category == "email_security":
+        title_lower = evidence.lower()
+        if "p=none" in title_lower or "monitoring only" in title_lower:
+            return "MEDIUM"
+        if "+all" in title_lower or "overly permissive" in title_lower:
+            return "HIGH"
+        if "~all" in title_lower or "soft-fail" in title_lower:
+            return "MEDIUM"
+        if "spf record is absent" in title_lower or "spf record missing" in title_lower:
+            return "MEDIUM"
+        # Missing DMARC or unrecognised email_security finding
         return "HIGH"
 
-    # Priority 5: email exposure
+    # Priority 5: web security
+    if category == "web_security":
+        ev = evidence.lower()
+        if "expired" in ev:
+            return "HIGH"
+        if "not available" in ev or "does not redirect" in ev:
+            return "MEDIUM"
+        if "hsts" in ev:
+            return "LOW"
+        return "LOW"
+
+    # Priority 6: admin panels
+    if category == "admin_panel":
+        ev = evidence.lower()
+        high_panels = (
+            "phpmyadmin", "grafana dashboard", "kibana dashboard",
+            "jenkins ci", "vpn portal", "outlook web access", "cpanel",
+        )
+        if any(p in ev for p in high_panels):
+            return "HIGH"
+        return "MEDIUM"
+
+    # Priority 7: IP context
+    if category == "ip_context":
+        ev = evidence.lower()
+        if "malicious" in ev:
+            return "HIGH"
+        if "noise" in ev or "scanner" in ev:
+            return "MEDIUM"
+        return "INFO"
+
+    # Priority 8: urlscan exposure
+    if category == "urlscan_exposure":
+        ev = evidence.lower()
+        if "malicious" in ev:
+            return "HIGH"
+        if "suspicious" in ev:
+            return "MEDIUM"
+        return "INFO"
+
+    # Priority 9: email exposure
     if category == "email":
         return "MEDIUM"
 
-    # Priority 6: wildcard certificates
+    # Priority 10: wildcard certificates
     if category == "certificate":
         if affected_asset.startswith("*."):
             return "MEDIUM"
         return "INFO"
 
-    # Priority 7: subdomains
+    # Priority 11: subdomains
     if category == "subdomain":
         return "LOW"
 
-    # Priority 8+: informational
+    # Priority 12+: informational
     if category in ("dns", "host", "ip", "technology"):
         return "INFO"
 
@@ -174,13 +273,41 @@ def _assign_recommendation(category: str, affected_asset: str) -> str:
     """Map a finding to its remediation recommendation."""
     if category == "credential_leak":
         return RECOMMENDATIONS["credential_leak"]
+    if category == "credential_exposure":
+        return RECOMMENDATIONS["credential_exposure"]
     if category == "exposed_service":
         port = _extract_port(affected_asset)
         if port in SENSITIVE_PORTS:
             return RECOMMENDATIONS["exposed_service_sensitive"]
         return RECOMMENDATIONS["exposed_service_other"]
     if category == "email_security":
+        asset_lower = affected_asset.lower()
+        if asset_lower.startswith("dmarc:"):
+            return RECOMMENDATIONS["dmarc_weak"]
+        if asset_lower.startswith("spf:"):
+            return RECOMMENDATIONS["spf_missing"]
         return RECOMMENDATIONS["missing_dmarc"]
+    if category == "web_security":
+        asset_lower = affected_asset.lower()
+        if asset_lower.startswith("tls:"):
+            return RECOMMENDATIONS["web_cert_expired"]
+        if asset_lower.startswith("hsts:"):
+            return RECOMMENDATIONS["web_hsts"]
+        if asset_lower.startswith("csp:"):
+            return RECOMMENDATIONS["web_headers"]
+        return RECOMMENDATIONS["web_https"]
+    if category == "admin_panel":
+        ev_lower = affected_asset.lower()
+        high_terms = ("phpmyadmin", "grafana", "kibana", "jenkins", "vpn", "owa", "cpanel")
+        if any(t in ev_lower for t in high_terms):
+            return RECOMMENDATIONS["admin_panel_high"]
+        return RECOMMENDATIONS["admin_panel_medium"]
+    if category == "ip_context":
+        return RECOMMENDATIONS["ip_context"]
+    if category == "urlscan_exposure":
+        if "malicious" in affected_asset.lower():
+            return RECOMMENDATIONS["urlscan_malicious"]
+        return RECOMMENDATIONS["urlscan_suspicious"]
     if category == "email":
         return RECOMMENDATIONS["email"]
     if category == "certificate" and affected_asset.startswith("*."):
@@ -216,7 +343,7 @@ def _build_summary(findings: list[Finding], inventory: ScanInventory) -> ScanSum
             legacy_subdomains += 1
         elif cat == "email":
             legacy_emails += 1
-        elif cat == "credential_leak":
+        elif cat in ("credential_leak", "credential_exposure"):
             leaks += 1
         elif cat == "exposed_service":
             legacy_ports += 1

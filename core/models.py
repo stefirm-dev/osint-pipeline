@@ -223,3 +223,92 @@ class ScanReport(BaseModel):
         default_factory=ScanInventory,
         description="Asset inventory and supporting evidence for the scan",
     )
+
+
+# ---------------------------------------------------------------------------
+# Enrichment Record Types
+# ---------------------------------------------------------------------------
+
+
+class CredentialExposureRecord(BaseModel):
+    """Normalized credential exposure record from a breach intelligence provider."""
+
+    email: str
+    provider: str
+    exposure_type: str = Field(
+        ..., description="breach | infostealer | paste | unknown"
+    )
+    source_name: str | None = None
+    breach_date: str | None = None
+    contains_password: bool | None = None
+    contains_hash: bool | None = None
+    sensitive_fields: list[str] = Field(default_factory=list)
+    evidence_summary: str
+
+
+class UrlscanRecord(BaseModel):
+    """Normalized record from a urlscan.io domain search."""
+
+    domain: str
+    url: str | None = None
+    page_domain: str | None = None
+    task_time: str | None = None
+    verdict: str | None = None
+    result_url: str | None = None
+    evidence_summary: str
+
+
+class EmailSecurityRecord(BaseModel):
+    """Email security posture for a domain (SPF, DMARC, MTA-STS, etc.)."""
+
+    domain: str
+    spf_present: bool
+    spf_record: str | None = None
+    spf_too_permissive: bool
+    dmarc_present: bool
+    dmarc_policy: str | None = None
+    dmarc_rua_present: bool
+    dmarc_ruf_present: bool
+    mta_sts_present: bool | None = None
+    tls_rpt_present: bool | None = None
+    bimi_present: bool | None = None
+    evidence_summary: str
+
+
+class WebSecurityRecord(BaseModel):
+    """Web security posture for a single host."""
+
+    host: str
+    url: str
+    https_available: bool | None = None
+    redirects_to_https: bool | None = None
+    hsts_present: bool
+    csp_present: bool
+    x_frame_options_present: bool
+    x_content_type_options_present: bool
+    referrer_policy_present: bool
+    permissions_policy_present: bool
+    cert_expires_at: str | None = None
+    evidence_summary: str
+
+
+class AdminPanelRecord(BaseModel):
+    """Detected admin or login panel on a public host."""
+
+    host: str
+    url: str
+    panel_type: str
+    status_code: int | None = None
+    evidence_summary: str
+
+
+class IpContextRecord(BaseModel):
+    """IP context / reputation record from a threat intelligence provider."""
+
+    ip: str
+    provider: str
+    classification: str | None = None
+    noise: bool | None = None
+    riot: bool | None = None
+    last_seen: str | None = None
+    evidence_summary: str

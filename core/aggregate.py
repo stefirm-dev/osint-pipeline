@@ -12,10 +12,14 @@ import logging
 from typing import Any, cast
 
 from core.models import (
+    AdminPanelRecord,
     CertificateInventoryItem,
+    CredentialExposureRecord,
     EmailInventoryItem,
+    EmailSecurityRecord,
     EvidenceItem,
     Finding,
+    IpContextRecord,
     ModuleStatus,
     ScanInventory,
     ScanMetadata,
@@ -25,12 +29,20 @@ from core.models import (
     Severity,
     SubdomainInventoryItem,
     TechnologyInventoryItem,
+    UrlscanRecord,
+    WebSecurityRecord,
 )
 
 logger = logging.getLogger(__name__)
 
 EXPECTED_MODULES = frozenset(
-    ["crtsh", "dns_recon", "subfinder", "theharvester", "shodan", "hibp", "tech_fingerprint"]
+    [
+        "crtsh", "dns_recon", "subfinder", "theharvester",
+        "shodan", "hibp", "tech_fingerprint",
+        # Enrichment modules (optional)
+        "email_security", "web_security", "admin_panels",
+        "leakcheck", "urlscan", "greynoise",
+    ]
 )
 SKIP_DNS_KEYS = frozenset(["spf"])
 RISKY_SERVICE_PORTS = frozenset(
@@ -203,6 +215,12 @@ def _extract(mod_name: str, value: Any, domain: str) -> list[dict[str, object]]:
         "shodan": _extract_shodan,
         "hibp": _extract_hibp,
         "tech_fingerprint": _extract_tech_fingerprint,
+        "email_security": _extract_email_security,
+        "web_security": _extract_web_security,
+        "admin_panels": _extract_admin_panels,
+        "leakcheck": _extract_leakcheck,
+        "urlscan": _extract_urlscan,
+        "greynoise": _extract_greynoise,
     }
     try:
         return extractors[mod_name](value, domain)
@@ -223,6 +241,12 @@ def _extract_inventory(mod_name: str, value: Any, domain: str) -> ScanInventory:
         "shodan": _inventory_shodan,
         "hibp": _inventory_empty,
         "tech_fingerprint": _inventory_tech_fingerprint,
+        "email_security": _inventory_empty,
+        "web_security": _inventory_empty,
+        "admin_panels": _inventory_empty,
+        "leakcheck": _inventory_empty,
+        "urlscan": _inventory_empty,
+        "greynoise": _inventory_empty,
     }
     try:
         return extractors[mod_name](value, domain)
@@ -387,6 +411,240 @@ def _extract_hibp(value: Any, domain: str) -> list[dict[str, object]]:
 
 def _extract_tech_fingerprint(value: Any, domain: str) -> list[dict[str, object]]:
     return []
+
+
+def _extract_email_security(value: Any, domain: str) -> list[dict[str, object]]:
+    if not isinstance(value, EmailSecurityRecord):
+        return []
+    rec = value
+    findings: list[dict[str, object]] = []
+
+    if not rec.spf_present:
+        findings.append({
+            "category": "email_security",
+            "title": f"SPF record missing for {domain}",
+            "severity": "INFO",
+            "sources": ["EmailSecurity"],
+            "affected_asset": f"SPF:{domain}",
+            "evidence": rec.evidence_summary,
+            "recommendation": "",
+        })
+    elif rec.spf_too_permissive:
+        findings.append({
+            "category": "email_security",
+            "title": f"SPF record is overly permissive for {domain}",
+            "severity": "INFO",
+            "sources": ["EmailSecurity"],
+            "affected_asset": f"SPF:{domain}",
+            "evidence": rec.evidence_summary,
+            "recommendation": "",
+        })
+    elif rec.spf_record and "~all" in rec.spf_record:
+        findings.append({
+            "category": "email_security",
+            "title": f"SPF soft-fail configured for {domain}",
+            "severity": "INFO",
+            "sources": ["EmailSecurity"],
+            "affected_asset": f"SPF:{domain}",
+            "evidence": (
+                f"SPF uses ~all (soft-fail), which allows unauthenticated mail "
+                f"to be delivered: {rec.spf_record}."
+            ),
+            "recommendation": "",
+        })
+
+    if not rec.dmarc_present:
+        findings.append({
+            "category": "email_security",
+            "title": f"Missing DMARC record for {domain}",
+            "severity": "INFO",
+            "sources": ["EmailSecurity"],
+            "affected_asset": domain,
+            "evidence": "No DMARC DNS record found — domain has no email spoofing protection.",
+            "recommendation": "",
+        })
+    elif rec.dmarc_policy == "none":
+        findings.append({
+            "category": "email_security",
+            "title": f"DMARC policy set to monitoring only for {domain}",
+            "severity": "INFO",
+            "sources": ["EmailSecurity"],
+            "affected_asset": f"DMARC:{domain}",
+            "evidence": (
+                "DMARC is present but set to p=none — spoofed mail is "
+                "monitored but not actively rejected."
+            ),
+            "recommendation": "",
+        })
+
+    return findings
+
+
+def _extract_web_security(value: Any, domain: str) -> list[dict[str, object]]:
+    data: list[WebSecurityRecord] = value if isinstance(value, list) else []
+    findings: list[dict[str, object]] = []
+
+    for rec in data:
+        if not isinstance(rec, WebSecurityRecord):
+            continue
+
+        if rec.https_available is False and rec.redirects_to_https is not True:
+            findings.append({
+                "category": "web_security",
+                "title": f"HTTPS not available on {rec.host}",
+                "severity": "INFO",
+                "sources": ["WebSecurity"],
+                "affected_asset": rec.host,
+                "evidence": f"HTTPS is not available on {rec.host}. {rec.evidence_summary}",
+                "recommendation": "",
+            })
+        elif not rec.hsts_present and rec.https_available:
+            findings.append({
+                "category": "web_security",
+                "title": f"HSTS header missing on {rec.host}",
+                "severity": "INFO",
+                "sources": ["WebSecurity"],
+                "affected_asset": f"HSTS:{rec.host}",
+                "evidence": f"Strict-Transport-Security header is absent on {rec.url}.",
+                "recommendation": "",
+            })
+
+        if rec.cert_expires_at and "expired" in rec.evidence_summary.lower():
+            findings.append({
+                "category": "web_security",
+                "title": f"TLS certificate expired on {rec.host}",
+                "severity": "INFO",
+                "sources": ["WebSecurity"],
+                "affected_asset": f"TLS:{rec.host}",
+                "evidence": rec.evidence_summary,
+                "recommendation": "",
+            })
+
+        if not rec.csp_present:
+            findings.append({
+                "category": "web_security",
+                "title": f"Content-Security-Policy header missing on {rec.host}",
+                "severity": "INFO",
+                "sources": ["WebSecurity"],
+                "affected_asset": f"CSP:{rec.host}",
+                "evidence": f"Content-Security-Policy header is absent on {rec.url}.",
+                "recommendation": "",
+            })
+
+    return findings
+
+
+def _extract_admin_panels(value: Any, domain: str) -> list[dict[str, object]]:
+    data: list[AdminPanelRecord] = value if isinstance(value, list) else []
+    findings: list[dict[str, object]] = []
+
+    for rec in data:
+        if not isinstance(rec, AdminPanelRecord):
+            continue
+        findings.append({
+            "category": "admin_panel",
+            "title": f"Public {rec.panel_type} exposed on {rec.host}",
+            "severity": "INFO",
+            "sources": ["AdminPanelCheck"],
+            "affected_asset": rec.url,
+            "evidence": rec.evidence_summary,
+            "recommendation": "",
+        })
+
+    return findings
+
+
+def _extract_leakcheck(value: Any, domain: str) -> list[dict[str, object]]:
+    data: list[CredentialExposureRecord] = value if isinstance(value, list) else []
+    findings: list[dict[str, object]] = []
+    seen_emails: set[str] = set()
+
+    for rec in data:
+        if not isinstance(rec, CredentialExposureRecord):
+            continue
+        if rec.email in seen_emails:
+            continue
+        seen_emails.add(rec.email)
+
+        # Count total records for this email
+        total = sum(
+            1 for r in data
+            if isinstance(r, CredentialExposureRecord) and r.email == rec.email
+        )
+        evidence = (
+            f"Email appeared in {total} breach/source record(s) according to LeakCheck. "
+            "No raw credential values are retained in this report."
+        )
+        findings.append({
+            "category": "credential_exposure",
+            "title": f"Credential exposure found for {rec.email}",
+            "severity": "INFO",
+            "sources": ["LeakCheck"],
+            "affected_asset": rec.email,
+            "evidence": evidence,
+            "recommendation": "",
+        })
+
+    return findings
+
+
+def _extract_urlscan(value: Any, domain: str) -> list[dict[str, object]]:
+    data: list[UrlscanRecord] = value if isinstance(value, list) else []
+    findings: list[dict[str, object]] = []
+
+    malicious = [r for r in data if isinstance(r, UrlscanRecord) and r.verdict == "malicious"]
+    suspicious = [r for r in data if isinstance(r, UrlscanRecord) and r.verdict == "suspicious"]
+
+    if malicious:
+        findings.append({
+            "category": "urlscan_exposure",
+            "title": f"Domain {domain} has malicious urlscan verdict",
+            "severity": "INFO",
+            "sources": ["urlscan.io"],
+            "affected_asset": domain,
+            "evidence": (
+                f"{len(malicious)} urlscan.io record(s) for {domain} carry a "
+                f"malicious verdict."
+            ),
+            "recommendation": "",
+        })
+    elif suspicious:
+        findings.append({
+            "category": "urlscan_exposure",
+            "title": f"Domain {domain} has suspicious urlscan records",
+            "severity": "INFO",
+            "sources": ["urlscan.io"],
+            "affected_asset": domain,
+            "evidence": (
+                f"{len(suspicious)} urlscan.io record(s) for {domain} carry a "
+                f"suspicious verdict."
+            ),
+            "recommendation": "",
+        })
+
+    return findings
+
+
+def _extract_greynoise(value: Any, domain: str) -> list[dict[str, object]]:
+    data: list[IpContextRecord] = value if isinstance(value, list) else []
+    findings: list[dict[str, object]] = []
+
+    for rec in data:
+        if not isinstance(rec, IpContextRecord):
+            continue
+        if rec.riot:
+            continue  # benign infrastructure — no finding needed
+        findings.append({
+            "category": "ip_context",
+            "title": f"Public IP {rec.ip} has GreyNoise context",
+            "severity": "INFO",
+            "sources": ["GreyNoise"],
+            "affected_asset": rec.ip,
+            "evidence": rec.evidence_summary,
+            "recommendation": "",
+        })
+
+    return findings
 
 
 # ---------------------------------------------------------------------------

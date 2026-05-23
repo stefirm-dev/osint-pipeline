@@ -36,8 +36,10 @@ class TestAggregateHappyPath:
         report = aggregate(full_fixture, "example.com", meta)
 
         assert len(report.findings) == 9
-        assert len(report.module_status) == 7
-        assert all(m.status == "success" for m in report.module_status)
+        # 7 original + 6 enrichment modules; enrichment modules not in fixture → skipped
+        assert len(report.module_status) == 13
+        success = [m for m in report.module_status if m.status == "success"]
+        assert len(success) == 7
         assert report.meta == meta
 
     def test_cross_module_dedup_subdomain_inventory(
@@ -288,8 +290,8 @@ class TestAggregateEdgeCases:
     def test_empty_module_outputs(self, meta: ScanMetadata):
         report = aggregate({}, "example.com", meta)
         assert report.findings == []
-        # All 7 modules should be "skipped"
-        assert len(report.module_status) == 7
+        # All 13 modules (7 original + 6 enrichment) should be "skipped"
+        assert len(report.module_status) == 13
         assert all(m.status == "skipped" for m in report.module_status)
         assert report.summary.total_findings == 0
 
@@ -313,10 +315,10 @@ class TestAggregateEdgeCases:
             "tech_fingerprint": [],
         }
         report = aggregate(outputs, "example.com", meta)
-        # All modules "failed" (empty), but dns_recon has DMARC=None → still one finding
-        assert len(report.module_status) == 7
+        # 7 original modules present (all empty → "failed") + 6 enrichment absent → "skipped"
+        assert len(report.module_status) == 13
         # dns_recon has dmarc=None which produces a missing-DMARC finding
-        assert all(m.status in ("failed", "success") for m in report.module_status)
+        assert all(m.status in ("failed", "success", "skipped") for m in report.module_status)
 
     def test_module_none_value(self, meta: ScanMetadata):
         outputs = {
@@ -345,7 +347,7 @@ class TestAggregateEdgeCases:
     def test_missing_module_key(self, meta: ScanMetadata):
         outputs = {"crtsh": ["example.com"]}
         report = aggregate(outputs, "example.com", meta)
-        assert len(report.module_status) == 7
+        assert len(report.module_status) == 13
         crtsh_status = [m for m in report.module_status if m.module_name == "crtsh"][0]
         assert crtsh_status.status == "success"
         dns_status = [m for m in report.module_status if m.module_name == "dns_recon"][0]
@@ -375,7 +377,7 @@ class TestAggregateEdgeCases:
         with caplog.at_level(logging.WARNING):
             report = aggregate(outputs, "example.com", meta)
         assert "Unknown module key in aggregate: bogus_module" in caplog.text
-        assert len(report.module_status) == 7
+        assert len(report.module_status) == 13
 
     def test_missing_dmarc_creates_finding(self, meta: ScanMetadata):
         outputs = {

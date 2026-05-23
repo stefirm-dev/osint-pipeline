@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ t.html_lang }}">
 <head>
   <meta charset="utf-8">
-  <title>External Exposure Assessment - {{ meta.client_domain }}</title>
+  <title>{{ t.title }} - {{ meta.client_domain }}</title>
   <style>
     @page {
       size: A4;
@@ -143,17 +143,20 @@
       margin-bottom: 8pt;
     }
 
-    .meta-lines {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 3pt 14pt;
-      margin-top: 8pt;
-    }
-
-    .meta-lines p {
-      margin-bottom: 0;
+    .meta-table {
+      border: none;
+      margin: 8pt 0 0;
       font-size: 8.6pt;
       color: #44505b;
+      table-layout: fixed;
+    }
+
+    .meta-table td {
+      border: none;
+      padding: 2pt 10pt 2pt 0;
+      vertical-align: baseline;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .meta-label {
@@ -162,6 +165,13 @@
       font-size: 7.5pt;
       letter-spacing: 0.05em;
       text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .meta-value {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .notice {
@@ -344,7 +354,17 @@
     }
 
     .methodology-section {
-      margin-bottom: 10pt;
+      margin-bottom: 8pt;
+    }
+
+    .methodology-table {
+      margin-bottom: 6pt;
+    }
+
+    .methodology-table td,
+    .methodology-table th {
+      padding-top: 4pt;
+      padding-bottom: 4pt;
     }
 
     .methodology-table td:first-child {
@@ -376,53 +396,60 @@
 <body>
   <header>
     <div class="report-brand"><span>CyberCynics</span><span class="brand-cursor" aria-hidden="true"></span></div>
-    <h1>External Exposure Assessment</h1>
+    <h1>{{ t.title }}</h1>
     <p class="report-subtitle mono-wrap">{{ meta.client_domain | display_text }}</p>
-    <p class="muted">
-      Generated from the DiogeNIS2 OSINT Pipeline using passive, non-intrusive
-      reconnaissance signals.
-    </p>
-    <div class="meta-lines">
-      <p><span class="meta-label">Scan date</span> {{ meta.scan_date }}</p>
-      <p><span class="meta-label">Report version</span> {{ meta.report_version }}</p>
-      <p><span class="meta-label">Analyst</span> {{ meta.analyst | display_text }}</p>
-      <p><span class="meta-label">Retention</span> {{ meta.retention_days }} days</p>
-      <p style="grid-column: 1 / -1;"><span class="meta-label">Authorized by</span> {{ meta.authorized_by | display_text }}</p>
-    </div>
+    <p class="muted">{{ t.generated_from }}</p>
+    <table class="meta-table">
+      <tbody>
+        <tr>
+          <td><span class="meta-label">{{ t.scan_date }}</span> <span class="meta-value">{{ meta.scan_date }}</span></td>
+          <td><span class="meta-label">{{ t.report_version }}</span> <span class="meta-value">{{ meta.report_version }}</span></td>
+        </tr>
+        <tr>
+          <td><span class="meta-label">{{ t.analyst }}</span> <span class="meta-value">{{ meta.analyst | display_text }}</span></td>
+          <td><span class="meta-label">{{ t.retention }}</span> <span class="meta-value">{{ meta.retention_days }} {{ t.retention_days_suffix }}</span></td>
+        </tr>
+        <tr>
+          <td colspan="2"><span class="meta-label">{{ t.authorized_by }}</span> <span class="meta-value">{{ meta.authorized_by | display_text }}</span></td>
+        </tr>
+      </tbody>
+    </table>
   </header>
 
   {% if meta.client_domain == "example.test" and "Synthetic demo authorization" in meta.authorized_by %}
   <div class="notice">
     <p>
-      <strong>Synthetic sample report.</strong> No real company was scanned.
-      All domains, IPs, findings, and inventory are documentation-only examples.
-      A real report requires written authorization from the client or asset owner.
+      <strong>{{ t.synthetic_notice_title }}</strong> {{ t.synthetic_notice_body }}
     </p>
   </div>
   {% endif %}
 
   <section>
-    <h2>Executive Summary</h2>
+    <h2>{{ t.executive_summary }}</h2>
     <div class="summary-lead">
-      <strong>Overall Risk Rating: {{ risk_rating }}</strong>
+      <strong>{{ t.overall_risk_rating }}: {{ risk_rating }}</strong>
       <p>
-        The assessment identified {{ summary.total_findings }} actionable
-        finding{% if summary.total_findings != 1 %}s{% endif %}: {{ summary.critical }}
-        critical, {{ summary.high }} high, {{ summary.medium }} medium,
-        {{ summary.low }} low, and {{ summary.info }} informational.
-        Inventory is listed separately as supporting attack-surface context.
+        {{ t.summary_sentence.format(
+          total=summary.total_findings,
+          finding_word=t.finding_singular if summary.total_findings == 1 else t.finding_plural,
+          critical=summary.critical,
+          high=summary.high,
+          medium=summary.medium,
+          low=summary.low,
+          info_label=summary_info_label
+        ) }}
       </p>
     </div>
 
     <table class="compact">
       <thead>
         <tr>
-          <th>Critical</th>
-          <th>High</th>
-          <th>Medium</th>
-          <th>Low</th>
-          <th>Info</th>
-          <th>Total</th>
+          <th>{{ t.critical }}</th>
+          <th>{{ t.high }}</th>
+          <th>{{ t.medium }}</th>
+          <th>{{ t.low }}</th>
+          <th>{{ t.info }}</th>
+          <th>{{ t.total }}</th>
         </tr>
       </thead>
       <tbody>
@@ -441,44 +468,44 @@
       <table class="compact">
         <thead>
           <tr>
-            <th>Signal</th>
-            <th>Result</th>
-            <th>Operational meaning</th>
+            <th>{{ t.signal }}</th>
+            <th>{{ t.result }}</th>
+            <th>{{ t.operational_meaning }}</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td>Subdomains</td>
-            <td>{{ summary.subdomains_found }} discovered</td>
-            <td>
-              Discovered hosts are retained as inventory and reviewed for
-              ownership, staging exposure, and attack-surface drift.
-            </td>
+            <td>{{ t.subdomains }}</td>
+            <td>{{ t.subdomains_discovered.format(count=summary.subdomains_found) }}</td>
+            <td>{{ t.subdomains_meaning }}</td>
           </tr>
           <tr>
             <td>{{ report_data.email_enrichment_label }}</td>
             <td>{{ report_data.email_enrichment_result }}</td>
             <td>{{ report_data.email_enrichment_meaning }}</td>
           </tr>
+          {% for row in report_data.enrichment_signal_rows %}
           <tr>
-            <td>Open ports</td>
-            <td>{{ summary.open_ports }} observed</td>
-            <td>
-              Service exposure is treated as context unless a risky port,
-              vulnerable service, or explicit finding is present.
-            </td>
+            <td>{{ row.label }}</td>
+            <td>{{ row.result }}</td>
+            <td>{{ row.meaning }}</td>
+          </tr>
+          {% endfor %}
+          <tr>
+            <td>{{ t.open_ports }}</td>
+            <td>{{ t.open_ports_observed.format(count=summary.open_ports) }}</td>
+            <td>{{ t.open_ports_meaning }}</td>
           </tr>
           <tr>
-            <td>Module status</td>
+            <td>{{ t.module_status }}</td>
             <td>
-              {{ module_status_summary.counts.success }} successful,
-              {{ module_status_summary.counts.skipped }} skipped,
-              {{ module_status_summary.counts.failed }} failed
+              {{ t.module_status_summary.format(
+                success=module_status_summary.counts.success,
+                skipped=module_status_summary.counts.skipped,
+                failed=module_status_summary.counts.failed
+              ) }}
             </td>
-            <td>
-              Skipped or failed modules should be reviewed before treating the
-              report as complete evidence for that data source.
-            </td>
+            <td>{{ t.module_status_meaning }}</td>
           </tr>
         </tbody>
       </table>
@@ -487,40 +514,40 @@
     <table class="compact">
       <thead>
         <tr>
-          <th>Inventory</th>
-          <th>Count</th>
+          <th>{{ t.inventory }}</th>
+          <th>{{ t.count }}</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td>Subdomains</td><td>{{ summary.inventory_subdomain_count }}</td></tr>
-        <tr><td>Certificate names</td><td>{{ summary.inventory_certificate_count }}</td></tr>
-        <tr><td>Services / open ports</td><td>{{ summary.inventory_service_count }}</td></tr>
-        <tr><td>Technology records</td><td>{{ summary.inventory_technology_count }}</td></tr>
-        <tr><td>Emails</td><td>{{ summary.inventory_email_count }}</td></tr>
-        <tr><td>Evidence items</td><td>{{ summary.inventory_evidence_count }}</td></tr>
+        <tr><td>{{ t.subdomains }}</td><td>{{ summary.inventory_subdomain_count }}</td></tr>
+        <tr><td>{{ t.certificate_names }}</td><td>{{ summary.inventory_certificate_count }}</td></tr>
+        <tr><td>{{ t.services_open_ports }}</td><td>{{ summary.inventory_service_count }}</td></tr>
+        <tr><td>{{ t.technology_records }}</td><td>{{ summary.inventory_technology_count }}</td></tr>
+        <tr><td>{{ t.emails }}</td><td>{{ summary.inventory_email_count }}</td></tr>
+        <tr><td>{{ t.evidence_items }}</td><td>{{ summary.inventory_evidence_count }}</td></tr>
       </tbody>
     </table>
   </section>
 
   <section>
-    <h2>Findings</h2>
+    <h2>{{ t.findings }}</h2>
     {% if findings %}
     {% for f in findings %}
     <div class="finding {{ f.severity | lower }}">
       <div class="finding-title-row">
-        <div class="finding-title">{{ f.title | display_text }}</div>
+        <div class="finding-title">{{ f.title | display_title(language) | display_text }}</div>
         <span class="badge badge-{{ f.severity | lower }}">{{ f.severity }}</span>
       </div>
       <p class="finding-detail">
-        <span class="finding-label">ID / Source:</span>
+        <span class="finding-label">{{ t.id_source }}</span>
         <span class="wrap-anywhere">{{ f.id }} | {{ f.sources | join(", ") | display_text }}</span>
       </p>
       <p class="finding-detail">
-        <span class="finding-label">Asset:</span>
+        <span class="finding-label">{{ t.asset }}</span>
         <span class="wrap-anywhere">{{ f.affected_asset | display_text }}</span>
       </p>
       <p class="finding-detail">
-        <span class="finding-label">Evidence:</span>
+        <span class="finding-label">{{ t.evidence }}</span>
         <span class="wrap-anywhere">{{ f.evidence | display_text }}</span>
       </p>
       {% if f.nis2_relevance %}
@@ -530,31 +557,27 @@
       </p>
       {% endif %}
       <p class="finding-detail">
-        <span class="finding-label">Recommendation:</span>
-        <span class="wrap-anywhere">{{ f.recommendation | display_text }}</span>
+        <span class="finding-label">{{ t.recommendation }}</span>
+        <span class="wrap-anywhere">{{ f.recommendation | display_recommendation(language) | display_text }}</span>
       </p>
     </div>
     {% endfor %}
     {% else %}
-    <p>No actionable findings identified.</p>
+    <p>{{ t.no_findings }}</p>
     {% endif %}
   </section>
 
   <section>
-    <h2>Inventory / Evidence</h2>
-    <p class="muted section-intro">
-      Inventory items are retained as supporting evidence and attack-surface
-      context. They are not counted as actionable findings unless a specific
-      risk signal is present.
-    </p>
+    <h2>{{ t.inventory_evidence }}</h2>
+    <p class="muted section-intro">{{ t.inventory_intro }}</p>
 
     <div class="inventory-section">
-      <h3>Subdomains</h3>
+      <h3>{{ t.subdomains }}</h3>
       {% if inventory.subdomains %}
-      <p class="muted">Showing first {{ inventory_preview.subdomains | length }} of {{ inventory.subdomains | length }} items.</p>
+      <p class="muted">{{ t.showing_first.format(shown=inventory_preview.subdomains | length, total=inventory.subdomains | length) }}</p>
       <table class="compact">
         <thead>
-          <tr><th>Host</th><th>Sources</th><th>Notes</th></tr>
+          <tr><th>{{ t.host }}</th><th>{{ t.sources }}</th><th>{{ t.notes }}</th></tr>
         </thead>
         <tbody>
           {% for item in inventory_preview.subdomains %}
@@ -567,17 +590,17 @@
         </tbody>
       </table>
       {% else %}
-      <p class="muted">No subdomain inventory.</p>
+      <p class="muted">{{ t.no_subdomain_inventory }}</p>
       {% endif %}
     </div>
 
     <div class="inventory-section">
-      <h3>Certificate Names</h3>
+      <h3>{{ t.certificate_names }}</h3>
       {% if inventory.certificates %}
-      <p class="muted">Showing first {{ inventory_preview.certificates | length }} of {{ inventory.certificates | length }} items.</p>
+      <p class="muted">{{ t.showing_first.format(shown=inventory_preview.certificates | length, total=inventory.certificates | length) }}</p>
       <table class="compact">
         <thead>
-          <tr><th>Name</th><th>Sources</th><th>Notes</th></tr>
+          <tr><th>{{ t.name }}</th><th>{{ t.sources }}</th><th>{{ t.notes }}</th></tr>
         </thead>
         <tbody>
           {% for item in inventory_preview.certificates %}
@@ -590,17 +613,17 @@
         </tbody>
       </table>
       {% else %}
-      <p class="muted">No certificate inventory.</p>
+      <p class="muted">{{ t.no_certificate_inventory }}</p>
       {% endif %}
     </div>
 
     <div class="inventory-section">
-      <h3>Services / Open Ports</h3>
+      <h3>{{ t.services_open_ports }}</h3>
       {% if inventory.services %}
-      <p class="muted">Showing first {{ inventory_preview.services | length }} of {{ inventory.services | length }} items.</p>
+      <p class="muted">{{ t.showing_first.format(shown=inventory_preview.services | length, total=inventory.services | length) }}</p>
       <table class="compact">
         <thead>
-          <tr><th>Host / IP</th><th>Port</th><th>Product</th><th>Sources</th></tr>
+          <tr><th>{{ t.host_ip }}</th><th>{{ t.port }}</th><th>{{ t.product }}</th><th>{{ t.sources }}</th></tr>
         </thead>
         <tbody>
           {% for item in inventory_preview.services %}
@@ -614,17 +637,17 @@
         </tbody>
       </table>
       {% else %}
-      <p class="muted">No service inventory.</p>
+      <p class="muted">{{ t.no_service_inventory }}</p>
       {% endif %}
     </div>
 
     <div class="inventory-section">
-      <h3>Technology Records</h3>
+      <h3>{{ t.technology_records }}</h3>
       {% if inventory.technologies %}
-      <p class="muted">Showing first {{ inventory_preview.technologies | length }} of {{ inventory.technologies | length }} items.</p>
+      <p class="muted">{{ t.showing_first.format(shown=inventory_preview.technologies | length, total=inventory.technologies | length) }}</p>
       <table class="compact">
         <thead>
-          <tr><th>Host</th><th>Status</th><th>Technologies</th><th>Server</th></tr>
+          <tr><th>{{ t.host }}</th><th>{{ t.status }}</th><th>{{ t.technologies }}</th><th>{{ t.server }}</th></tr>
         </thead>
         <tbody>
           {% for item in inventory_preview.technologies %}
@@ -638,17 +661,17 @@
         </tbody>
       </table>
       {% else %}
-      <p class="muted">No technology inventory.</p>
+      <p class="muted">{{ t.no_technology_inventory }}</p>
       {% endif %}
     </div>
 
     <div class="inventory-section">
-      <h3>Emails</h3>
+      <h3>{{ t.emails }}</h3>
       {% if inventory.emails %}
-      <p class="muted">Showing first {{ inventory_preview.emails | length }} of {{ inventory.emails | length }} items.</p>
+      <p class="muted">{{ t.showing_first.format(shown=inventory_preview.emails | length, total=inventory.emails | length) }}</p>
       <table class="compact">
         <thead>
-          <tr><th>Email</th><th>Sources</th><th>Notes</th></tr>
+          <tr><th>{{ t.email }}</th><th>{{ t.sources }}</th><th>{{ t.notes }}</th></tr>
         </thead>
         <tbody>
           {% for item in inventory_preview.emails %}
@@ -661,19 +684,19 @@
         </tbody>
       </table>
       {% else %}
-      <p class="muted">No email inventory.</p>
+      <p class="muted">{{ t.no_email_inventory }}</p>
       {% endif %}
     </div>
 
     <div class="module-status-section">
-      <h3>Module Execution Status</h3>
+      <h3>{{ t.module_execution_status }}</h3>
       <table class="module-status-table">
         <thead>
           <tr>
-            <th>Module</th>
-            <th>Status</th>
-            <th>Reason / outcome</th>
-            <th>Duration</th>
+            <th>{{ t.module }}</th>
+            <th>{{ t.status }}</th>
+            <th>{{ t.reason_outcome }}</th>
+            <th>{{ t.duration }}</th>
           </tr>
         </thead>
         <tbody>
@@ -691,41 +714,32 @@
   </section>
 
   <section class="methodology-section">
-    <h2>Methodology</h2>
+    <h2>{{ t.methodology }}</h2>
     <table class="compact methodology-table">
       <tbody>
         <tr>
-          <td>Domain intake</td>
-          <td>
-            The pipeline starts from a single client-owned domain and records
-            authorization, scan date, report version, and retention window.
-          </td>
+          <td>{{ t.domain_intake }}</td>
+          <td>{{ t.domain_intake_body }}</td>
         </tr>
         <tr>
-          <td>Enumeration</td>
-          <td>
-            DNS, certificate transparency, subdomain, Shodan, and technology
-            fingerprinting modules collect passive attack-surface evidence.
-          </td>
+          <td>{{ t.enumeration }}</td>
+          <td>{{ t.enumeration_body }}</td>
         </tr>
         <tr>
           <td>{{ report_data.methodology_enrichment_title }}</td>
           <td>{{ report_data.methodology_enrichment_body }}</td>
         </tr>
         <tr>
-          <td>Reporting</td>
-          <td>
-            Findings, inventory, and module status are compiled into a
-            client-facing PDF for security and governance review.
-          </td>
+          <td>{{ t.reporting }}</td>
+          <td>{{ t.reporting_body }}</td>
         </tr>
       </tbody>
     </table>
   </section>
 
   <footer>
-    CyberCynics &middot; DiogeNIS2 OSINT Pipeline &middot; Report version
-    {{ meta.report_version }} &middot; Generated {{ meta.scan_date }}
+    CyberCynics &middot; DiogeNIS2 OSINT Pipeline &middot; {{ t.footer_report_version }}
+    {{ meta.report_version }} &middot; {{ t.footer_generated }} {{ meta.scan_date }}
   </footer>
 </body>
 </html>
