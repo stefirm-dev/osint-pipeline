@@ -535,7 +535,7 @@
     {% for f in findings %}
     <div class="finding {{ f.severity | lower }}">
       <div class="finding-title-row">
-        <div class="finding-title">{{ f.title | display_text }}</div>
+        <div class="finding-title">{{ f.title | display_title(language) | display_text }}</div>
         <span class="badge badge-{{ f.severity | lower }}">{{ f.severity }}</span>
       </div>
       <p class="finding-detail">

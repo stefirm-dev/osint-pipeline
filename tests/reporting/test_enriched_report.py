@@ -405,6 +405,12 @@ class TestEnrichedReportRomanian:
         assert "FINALIZAT" in html
         assert "OMIS" in html
 
+    def test_romanian_module_skip_reason_localized(self) -> None:
+        report = _enriched_report()
+        html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
+        assert "No HIBP API key provided" not in html
+        assert "Nu a fost furnizată cheia API HIBP" in html
+
     def test_romanian_no_english_section_headers(self) -> None:
         report = _enriched_report()
         html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
@@ -415,18 +421,37 @@ class TestEnrichedReportRomanian:
     def test_romanian_recommendations_translated(self) -> None:
         report = _enriched_report()
         html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
-        # Known translated recommendation
         assert (
             "Implementați o înregistrare DMARC cu p=reject"
             " pentru a preveni spoofing-ul de email"
         ) in html
+        assert "Reînnoiți imediat certificatul TLS." in html
+        assert "Forțați resetarea parolei şi activați MFA." in html
+        assert "Blocați acest IP la perimetrul rețelei." in html
 
-    def test_romanian_finding_content_still_in_source_language(self) -> None:
-        """Finding titles/evidence are not translated — only UI chrome is."""
+    def test_romanian_finding_titles_localized(self) -> None:
+        """Known enrichment finding titles are localized; evidence stays in source language."""
         report = _enriched_report()
         html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
-        assert "phpMyAdmin exposed" in html
-        assert "Credential exposure: alice@example.com" in html
+        # Titles translated
+        assert "phpMyAdmin expus:" in html
+        assert "Expunere credențiale: alice@example.com" in html
+        assert "Certificatul TLS expiră" in html
+        assert "Înregistrarea SPF" in html
+        assert "Verdict malițios pentru" in html
+        # English titles absent (use full title strings — evidence may share shorter substrings)
+        assert "phpMyAdmin exposed:" not in html
+        assert "Credential exposure: alice@example.com" not in html
+        assert "TLS certificate expires in 12 days on" not in html
+        assert "SPF record uses +all" not in html
+        assert "Malicious verdict for example.com in urlscan" not in html
+
+    def test_romanian_evidence_stays_in_source_language(self) -> None:
+        """Evidence text is not translated — preserves raw technical detail."""
+        report = _enriched_report()
+        html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
+        assert "No raw credential values are retained in this report." in html
+        assert "HTTP 200 at /phpmyadmin." in html
 
     def test_romanian_no_raw_credentials(self) -> None:
         raw_password = "hunter2-SYNTHETIC-CREDENTIAL"

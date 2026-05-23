@@ -2,22 +2,228 @@
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from typing import Any
 
 SUPPORTED_REPORT_LANGUAGES = ("en", "ro")
 
-_RECOMMENDATION_TRANSLATIONS = {
+_RECOMMENDATION_TRANSLATIONS: dict[str, dict[str, str]] = {
     "ro": {
+        # --- already present ---
         "No action required \u2014 informational": (
             "Nu este necesar\u0103 nicio ac\u021biune \u2014 informativ"
         ),
         "Implement a DMARC record with p=reject to prevent email spoofing": (
-            "Implementa\u021bi o \u00eenregistrare DMARC cu p=reject pentru a preveni "
-            "spoofing-ul de email"
+            "Implementa\u021bi o \u00eenregistrare DMARC cu p=reject"
+            " pentru a preveni spoofing-ul de email"
         ),
         "Review whether this service should be publicly accessible": (
             "Verifica\u021bi dac\u0103 acest serviciu trebuie s\u0103 fie accesibil public"
+        ),
+        # --- email_security ---
+        "Replace +all with -all and enumerate authorised senders.": (
+            "\u00cenlocui\u021bi +all cu -all \u015fi enumera\u021bi expeditorii autoriza\u021bi."
+        ),
+        "Replace +all with -all or ~all and enumerate authorised sending "
+        "infrastructure. A permissive SPF record undermines all other "
+        "email security controls.": (
+            "\u00cenlocui\u021bi +all cu -all sau ~all \u015fi enumera\u021bi infrastructura de "
+            "trimitere autorizat\u0103. O \u00eenregistrare SPF permisiv\u0103 compromite "
+            "toate celelalte controale de autentificare email."
+        ),
+        "Configure MTA-STS to enforce TLS encryption for inbound email "
+        "delivery and reduce downgrade attack risk.": (
+            "Configura\u021bi MTA-STS pentru a impune criptarea TLS la livrarea "
+            "emailurilor primite \u015fi pentru a reduce riscul atacurilor de downgrade."
+        ),
+        # --- web_security ---
+        "Renew the TLS certificate immediately.": (
+            "Re\u00eennoi\u021bi imediat certificatul TLS."
+        ),
+        "Renew the TLS certificate immediately. Consider automated renewal "
+        "via Let's Encrypt or your CA's renewal workflow.": (
+            "Re\u00eennoi\u021bi imediat certificatul TLS. Lua\u021bi \u00een considerare "
+            "re\u00eennoirea automat\u0103 prin Let's Encrypt sau procedura CA-ului dvs."
+        ),
+        "Add HSTS header with max-age=31536000.": (
+            "Ad\u0103uga\u021bi antetul HSTS cu max-age=31536000."
+        ),
+        "Add the Strict-Transport-Security header with a max-age of at "
+        "least 31536000 seconds and consider including subdomains.": (
+            "Ad\u0103uga\u021bi antetul Strict-Transport-Security cu un max-age de cel "
+            "pu\u021bin 31536000 de secunde \u015fi lua\u021bi \u00een considerare "
+            "includerea subdomeniilor."
+        ),
+        "Implement a Content-Security-Policy header appropriate for the "
+        "application's resource loading requirements.": (
+            "Implementa\u021bi un antet Content-Security-Policy adecvat cerin\u021belor "
+            "de \u00eenc\u0103rcare a resurselor aplica\u021biei."
+        ),
+        # --- admin_panel ---
+        "Restrict /phpmyadmin to internal IP ranges.": (
+            "Restric\u021biona\u021bi /phpmyadmin la intervalele de IP interne."
+        ),
+        "Restrict /phpmyadmin to internal IP ranges or VPN. Consider "
+        "relocating to a non-standard path and adding a second authentication factor.": (
+            "Restric\u021biona\u021bi /phpmyadmin la intervalele de IP interne sau VPN. "
+            "Lua\u021bi \u00een considerare mutarea la o cale nestandard \u015fi ad\u0103ugarea "
+            "unui al doilea factor de autentificare."
+        ),
+        "Place Grafana behind VPN.": (
+            "Plasa\u021bi Grafana \u00een spatele unui VPN."
+        ),
+        "Place Grafana behind VPN or restrict access to management IP ranges. "
+        "Ensure Grafana is running the latest patched version.": (
+            "Plasa\u021bi Grafana \u00een spatele unui VPN sau restric\u021biona\u021bi "
+            "accesul la intervalele de IP de management. Asigura\u021bi-v\u0103 c\u0103 "
+            "Grafana ruleaz\u0103 cea mai recent\u0103 versiune cu patch-uri aplicate."
+        ),
+        # --- credential_exposure (static forms) ---
+        "Force password reset and enable MFA.": (
+            "For\u021ba\u021bi resetarea parolei \u015fi activa\u021bi MFA."
+        ),
+        "Verify account integrity and reset credentials as a precaution.": (
+            "Verifica\u021bi integritatea contului \u015fi reseta\u021bi "
+            "creden\u021bialele ca m\u0103sur\u0103 de precau\u021bie."
+        ),
+        # --- ip_context (static forms) ---
+        "Block this IP at the network perimeter.": (
+            "Bloca\u021bi acest IP la perimetrul re\u021belei."
+        ),
+        "Monitor for successful authentication attempts from this IP. "
+        "No immediate action required if no successful connections are observed.": (
+            "Monitoriza\u021bi tentativele de autentificare reu\u015fite de la acest IP. "
+            "Nu este necesar\u0103 nicio ac\u021biune imediat\u0103 dac\u0103 nu sunt "
+            "observate conexiuni reu\u015fite."
+        ),
+        # --- urlscan_exposure ---
+        "Investigate potential compromise of web hosting.": (
+            "Investiga\u021bi o poten\u021bial\u0103 compromitere a g\u0103zduirii web."
+        ),
+        "Investigate whether the domain was temporarily serving malicious "
+        "content. Review web hosting, DNS records, and CMS integrity.": (
+            "Investiga\u021bi dac\u0103 domeniul a servit temporar con\u021binut mali\u021bios. "
+            "Revizui\u021bi g\u0103zduirea web, \u00eenregistr\u0103rile DNS \u015fi "
+            "integritatea CMS."
+        ),
+    },
+}
+
+# Pattern-based recommendation translations for strings with dynamic values
+# (email addresses, IP addresses). Each entry: (compiled_pattern, replacement).
+_RECOMMENDATION_PATTERNS: dict[str, list[tuple[re.Pattern[str], str]]] = {
+    "ro": [
+        # credential_exposure: "Force a password reset for <email> and audit..."
+        (
+            re.compile(
+                r"^Force a password reset for (.+?) and audit recent account activity\. "
+                r"Enable multi-factor authentication\.$"
+            ),
+            (
+                "For\u021ba\u021bi resetarea parolei pentru \\1 \u015fi audita\u021bi "
+                "activitatea recent\u0103 a contului. "
+                "Activa\u021bi autentificarea multi-factor."
+            ),
+        ),
+        # ip_context: "Block <ip> at the network perimeter. Review server logs..."
+        (
+            re.compile(
+                r"^Block (.+?) at the network perimeter\. "
+                r"Review server logs for evidence of successful connections from this IP\.$"
+            ),
+            (
+                "Bloca\u021bi \\1 la perimetrul re\u021belei. "
+                "Revizui\u021bi jurnalele serverului pentru dovezi de conexiuni "
+                "reu\u015fite de la acest IP."
+            ),
+        ),
+    ],
+}
+
+# Pattern-based finding title translations (compiled once at import).
+_TITLE_PATTERNS: dict[str, list[tuple[re.Pattern[str], str]]] = {
+    "ro": [
+        # credential_exposure
+        (
+            re.compile(r"^Credential exposure: (.+)$"),
+            "Expunere creden\u021biale: \\1",
+        ),
+        # email_security
+        (
+            re.compile(
+                r"^SPF record uses \+all \(unrestricted relay\) for (.+)$"
+            ),
+            "\u00cenregistrarea SPF folose\u015fte +all (relay nerestric\u021bionat) pentru \\1",
+        ),
+        (
+            re.compile(r"^DMARC policy is p=none for (.+)$"),
+            "Politica DMARC este p=none pentru \\1",
+        ),
+        (
+            re.compile(r"^MTA-STS not configured for (.+)$"),
+            "MTA-STS neconfigurat pentru \\1",
+        ),
+        (
+            re.compile(r"^DMARC record for (.+)$"),
+            "\u00cenregistrare DMARC pentru \\1",
+        ),
+        # web_security
+        (
+            re.compile(r"^TLS certificate expires in (\d+) days? on (.+)$"),
+            "Certificatul TLS expir\u0103 \u00een \\1 zile pe \\2",
+        ),
+        (
+            re.compile(r"^HSTS header missing on (.+)$"),
+            "Antet HSTS lips\u0103 pe \\1",
+        ),
+        (
+            re.compile(r"^Content-Security-Policy header missing on (.+)$"),
+            "Antet Content-Security-Policy lips\u0103 pe \\1",
+        ),
+        # admin_panel
+        (
+            re.compile(r"^phpMyAdmin exposed: (.+)$"),
+            "phpMyAdmin expus: \\1",
+        ),
+        (
+            re.compile(r"^Grafana dashboard exposed: (.+)$"),
+            "Panou Grafana expus: \\1",
+        ),
+        # ip_context
+        (
+            re.compile(r"^IP (.+?) classified as malicious by GreyNoise$"),
+            "IP \\1 clasificat ca mali\u021bios de GreyNoise",
+        ),
+        (
+            re.compile(r"^IP (.+?) generating internet background noise$"),
+            "IP \\1 genereaz\u0103 zgomot de fundal internet",
+        ),
+        # urlscan_exposure
+        (
+            re.compile(r"^Malicious verdict for (.+?) in urlscan\.io history$"),
+            "Verdict mali\u021bios pentru \\1 \u00een istoricul urlscan.io",
+        ),
+        # exposed_service
+        (
+            re.compile(r"^Exposed service: (.+)$"),
+            "Serviciu expus: \\1",
+        ),
+    ],
+}
+
+# Known module skip/error reason translations (exact match only).
+_SKIP_REASON_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "ro": {
+        "No HIBP API key provided": "Nu a fost furnizat\u0103 cheia API HIBP",
+        "No LeakCheck API key provided": "Nu a fost furnizat\u0103 cheia API LeakCheck",
+        "No GreyNoise API key provided": "Nu a fost furnizat\u0103 cheia API GreyNoise",
+        "No urlscan API key provided": "Nu a fost furnizat\u0103 cheia API urlscan",
+        "No public IPs discovered; greynoise skipped": (
+            "Nu au fost descoperite IP-uri publice; greynoise omis"
+        ),
+        "No discovered emails; HIBP skipped": (
+            "Nu au fost descoperite emailuri; HIBP omis"
         ),
     },
 }
@@ -489,4 +695,30 @@ def display_recommendation(value: Any, language: str) -> str:
     text = str(value or "")
     if language == "en":
         return text
-    return _RECOMMENDATION_TRANSLATIONS.get(language, {}).get(text, text)
+    # Exact match
+    exact = _RECOMMENDATION_TRANSLATIONS.get(language, {}).get(text)
+    if exact is not None:
+        return exact
+    # Pattern match (handles dynamic values such as email addresses and IPs)
+    for pattern, template in _RECOMMENDATION_PATTERNS.get(language, []):
+        if pattern.match(text):
+            return pattern.sub(template, text)
+    return text
+
+
+def display_title(value: Any, language: str) -> str:
+    """Return presentation-only localized finding title for known patterns."""
+    text = str(value or "")
+    if language == "en":
+        return text
+    for pattern, template in _TITLE_PATTERNS.get(language, []):
+        if pattern.match(text):
+            return pattern.sub(template, text)
+    return text
+
+
+def localize_module_reason(text: str, language: str) -> str:
+    """Return localized module status reason for known skip/error messages."""
+    if language == "en":
+        return text
+    return _SKIP_REASON_TRANSLATIONS.get(language, {}).get(text, text)

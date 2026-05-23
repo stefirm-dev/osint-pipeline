@@ -18,7 +18,12 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from core.models import ScanReport
 from core.score import get_risk_rating
-from reporting.i18n import display_recommendation, get_report_copy
+from reporting.i18n import (
+    display_recommendation,
+    display_title,
+    get_report_copy,
+    localize_module_reason,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +106,7 @@ def render_report_html(
     env.filters["display_text"] = _display_text
     env.filters["display_host"] = _display_host
     env.filters["display_recommendation"] = display_recommendation
+    env.filters["display_title"] = display_title
     template_data = _build_template_data(report, language=language)
 
     try:
@@ -354,7 +360,7 @@ def _build_template_data(
         "inventory_preview_limit": INVENTORY_PREVIEW_LIMIT,
         "module_status": report.module_status,
         "module_status_summary": _build_module_status_summary(report),
-        "module_status_rows": _module_status_rows(report, t),
+        "module_status_rows": _module_status_rows(report, t, language=language),
         "risk_rating": get_risk_rating(report.summary),
         "email_enrichment_label": enrichment_copy["label"],
         "email_enrichment_result": enrichment_copy["result"],
@@ -368,11 +374,14 @@ def _build_template_data(
 def _module_status_rows(
     report: ScanReport,
     t: dict[str, Any],
+    language: str = "en",
 ) -> list[dict[str, Any]]:
     """Return template-friendly rows for module execution status rendering."""
     rows: list[dict[str, Any]] = []
     for status in report.module_status:
         reason = _module_status_reason(status.error_message, status.status, t)
+        if language != "en":
+            reason = localize_module_reason(reason, language)
         rows.append(
             {
                 "module_name": status.module_name,
