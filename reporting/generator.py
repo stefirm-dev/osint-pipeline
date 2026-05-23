@@ -122,6 +122,7 @@ def render_report_html(
             module_status=template_data["module_status"],
             module_status_summary=template_data["module_status_summary"],
             risk_rating=template_data["risk_rating"],
+            summary_info_label=template_data["summary_info_label"],
             t=template_data["t"],
             language=template_data["language"],
         )
@@ -349,6 +350,7 @@ def _build_template_data(
     """Build renderer-only template data from a pipeline ScanReport."""
     t = get_report_copy(language)
     enrichment_copy = _email_enrichment_copy(report, t)
+    summary_info_label = _summary_info_label(report.summary.info, t)
     return {
         "language": language,
         "t": t,
@@ -362,6 +364,7 @@ def _build_template_data(
         "module_status_summary": _build_module_status_summary(report),
         "module_status_rows": _module_status_rows(report, t, language=language),
         "risk_rating": get_risk_rating(report.summary),
+        "summary_info_label": summary_info_label,
         "email_enrichment_label": enrichment_copy["label"],
         "email_enrichment_result": enrichment_copy["result"],
         "email_enrichment_meaning": enrichment_copy["meaning"],
@@ -369,6 +372,12 @@ def _build_template_data(
         "methodology_enrichment_body": enrichment_copy["methodology_body"],
         "enrichment_signal_rows": _enrichment_signal_rows(report, t),
     }
+
+
+def _summary_info_label(count: int, t: dict[str, Any]) -> str:
+    """Return a renderer-only localized INFO count label."""
+    label_key = "info_count_singular" if count == 1 else "info_count_plural"
+    return f"{count} {t[label_key]}"
 
 
 def _module_status_rows(

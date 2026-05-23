@@ -253,7 +253,7 @@ _COPY: dict[str, dict[str, Any]] = {
         "summary_sentence": (
             "The assessment identified {total} actionable {finding_word}: "
             "{critical} critical, {high} high, {medium} medium, {low} low, and "
-            "{info} informational. Inventory is listed separately as supporting "
+            "{info_label}. Inventory is listed separately as supporting "
             "attack-surface context."
         ),
         "finding_singular": "finding",
@@ -263,6 +263,8 @@ _COPY: dict[str, dict[str, Any]] = {
         "medium": "Medium",
         "low": "Low",
         "info": "Info",
+        "info_count_singular": "informational",
+        "info_count_plural": "informational",
         "total": "Total",
         "signal": "Signal",
         "result": "Result",
@@ -473,8 +475,8 @@ _COPY: dict[str, dict[str, Any]] = {
         "overall_risk_rating": "Nivel general de risc",
         "summary_sentence": (
             "Evaluarea a identificat {total} constatări acționabile: {critical} "
-            "critice, {high} ridicate, {medium} medii, {low} scăzute și {info} "
-            "informative. Inventarul este listat separat ca element de context "
+            "critice, {high} ridicate, {medium} medii, {low} scăzute și "
+            "{info_label}. Inventarul este listat separat ca element de context "
             "pentru suprafața de expunere."
         ),
         "finding_singular": "constatare",
@@ -484,6 +486,8 @@ _COPY: dict[str, dict[str, Any]] = {
         "medium": "Mediu",
         "low": "Scăzut",
         "info": "Info",
+        "info_count_singular": "informativă",
+        "info_count_plural": "informative",
         "total": "Total",
         "signal": "Semnal",
         "result": "Rezultat",

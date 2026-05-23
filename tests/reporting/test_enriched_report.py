@@ -411,6 +411,12 @@ class TestEnrichedReportRomanian:
         assert "No HIBP API key provided" not in html
         assert "Nu a fost furnizată cheia API HIBP" in html
 
+    def test_romanian_info_summary_count_uses_singular_form(self) -> None:
+        report = _enriched_report()
+        html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
+        assert "1 informativă" in html
+        assert "1 informative" not in html
+
     def test_romanian_no_english_section_headers(self) -> None:
         report = _enriched_report()
         html = render_report_html(report, _REAL_TEMPLATE_DIR, language="ro")
