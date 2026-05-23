@@ -551,7 +551,7 @@ class TestGenerateReport:
 
         html = render_report_html(report, real_template_dir, language="ro")
 
-        assert 'class="meta-item meta-authorized"' in html
+        assert 'class="meta-table"' in html
         assert '<span class="meta-label">Autorizat de</span>' in html
         assert '<span class="meta-value">Stefan Irimia</span>' in html
         assert "white-space: nowrap;" in html

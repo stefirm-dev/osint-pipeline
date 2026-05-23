@@ -143,25 +143,20 @@
       margin-bottom: 8pt;
     }
 
-    .meta-lines {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 3.5pt 12pt;
-      margin-top: 8pt;
-    }
-
-    .meta-item {
-      display: grid;
-      grid-template-columns: 76pt minmax(0, 1fr);
-      column-gap: 5pt;
-      align-items: baseline;
-      margin-bottom: 0;
+    .meta-table {
+      border: none;
+      margin: 8pt 0 0;
       font-size: 8.6pt;
       color: #44505b;
+      table-layout: fixed;
     }
 
-    .meta-authorized {
-      grid-column: 1 / -1;
+    .meta-table td {
+      border: none;
+      padding: 2pt 10pt 2pt 0;
+      vertical-align: baseline;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .meta-label {
@@ -404,13 +399,21 @@
     <h1>{{ t.title }}</h1>
     <p class="report-subtitle mono-wrap">{{ meta.client_domain | display_text }}</p>
     <p class="muted">{{ t.generated_from }}</p>
-    <div class="meta-lines">
-      <p class="meta-item"><span class="meta-label">{{ t.scan_date }}</span><span class="meta-value">{{ meta.scan_date }}</span></p>
-      <p class="meta-item"><span class="meta-label">{{ t.report_version }}</span><span class="meta-value">{{ meta.report_version }}</span></p>
-      <p class="meta-item"><span class="meta-label">{{ t.analyst }}</span><span class="meta-value">{{ meta.analyst | display_text }}</span></p>
-      <p class="meta-item"><span class="meta-label">{{ t.retention }}</span><span class="meta-value">{{ meta.retention_days }} {{ t.retention_days_suffix }}</span></p>
-      <p class="meta-item meta-authorized"><span class="meta-label">{{ t.authorized_by }}</span><span class="meta-value">{{ meta.authorized_by | display_text }}</span></p>
-    </div>
+    <table class="meta-table">
+      <tbody>
+        <tr>
+          <td><span class="meta-label">{{ t.scan_date }}</span> <span class="meta-value">{{ meta.scan_date }}</span></td>
+          <td><span class="meta-label">{{ t.report_version }}</span> <span class="meta-value">{{ meta.report_version }}</span></td>
+        </tr>
+        <tr>
+          <td><span class="meta-label">{{ t.analyst }}</span> <span class="meta-value">{{ meta.analyst | display_text }}</span></td>
+          <td><span class="meta-label">{{ t.retention }}</span> <span class="meta-value">{{ meta.retention_days }} {{ t.retention_days_suffix }}</span></td>
+        </tr>
+        <tr>
+          <td colspan="2"><span class="meta-label">{{ t.authorized_by }}</span> <span class="meta-value">{{ meta.authorized_by | display_text }}</span></td>
+        </tr>
+      </tbody>
+    </table>
   </header>
 
   {% if meta.client_domain == "example.test" and "Synthetic demo authorization" in meta.authorized_by %}
